@@ -84,51 +84,7 @@ Tasks.startAsyncTask(function()
             for _,p in ipairs(photos) do
                 check()
                 local id=tostring(p.localIdentifier)
-                assert(id:match('^%d+
-            local ids,uuids={},{}
-            for i,p in ipairs(photos) do
-                check()
-                local id=tostring(p.localIdentifier)
-                local uuid=p:getRawMetadata('uuid')
-                assert(id:match('^%d+$') and type(uuid)=='string' and uuid~='', 'Missing stable identifier')
-                assert(not ids[id] and not uuids[uuid],'Duplicate photo identifier')
-                ids[id]=true; uuids[uuid]=true
-                local function raw(key) return get(p,id,'getRawMetadata',key) end
-                local function fmt(key) return get(p,id,'getFormattedMetadata',key) end
-                local gps=raw('gps')
-                local lat,lon='',''
-                if type(gps)=='table' then lat=str(gps.latitude); lon=str(gps.longitude) end
-                local relative,status='','SKIPPED'
-                if rendered[id] then relative='previews/'..id..'.jpg'; status='EXPORTED' end
-                if status=='EXPORTED' then exported=exported+1 else skipped=skipped+1 end
-                row(metadata,{id,uuid,str(fmt('fileName')),str(raw('isVirtualCopy')),str(raw('dateTimeOriginalISO8601')),
-                    str(fmt('cameraModel')),str(fmt('lens')),str(fmt('focalLength')),str(fmt('aperture')),
-                    str(fmt('shutterSpeed')),str(fmt('isoSpeedRating')),str(raw('fileFormat')),str(raw('rating')),
-                    str(fmt('title')),str(fmt('caption')),lat,lon,relative,status})
-                local assigned={}
-                for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
-                    local path=byId[k.localIdentifier]
-                    if path and not assigned[path] then row(assignments,{id,path}); assigned[path]=true end
-                end
-                progress:setPortionComplete(i,#photos)
-                Tasks.yield()
-            end
-            check()
-            row(manifest,{'ExportedCount',exported}); row(manifest,{'SkippedCount',skipped})
-            row(manifest,{'OptionalMetadataErrors',optionalErrors})
-            for _,f in ipairs({manifest,metadata,assignments,keywords,errors}) do assert(f:flush()) end
-            -- Delete only the dedicated render scratch directory; never a source path.
-            assert(Files.delete(scratch),'Cannot remove temporary render directory; batch incomplete')
-            local marker=assert(io.open(Paths.child(dir,'COMPLETE.txt'),'wb'))
-            assert(marker:write(label..'\nBatchID: '..batch..'\nExported: '..exported..'\nSkipped: '..skipped..'\n'))
-            assert(marker:close())
-            progress:done()
-            Dialogs.message(label..' — batch exported',exported..' previews; '..skipped..' skipped; '..optionalErrors..' optional metadata errors.\n'..dir,'info')
-        end)
-    end)
-    if not ok then Dialogs.message(label..' — batch export failed',tostring(err),'critical') end
-end)
-) and not expected[id],'Invalid or duplicate photo ID')
+                assert(id:match('^%d+$') and not expected[id],'Invalid or duplicate photo ID')
                 expected[id]=true
                 if p:getRawMetadata('isVideo')==true then
                     row(errors,{id,'preview','Video not supported in schema 1'})
