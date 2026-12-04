@@ -95,7 +95,7 @@ function M.run(mode)
         local ok, err = Tasks.pcall(function()
             local info = dofile(Paths.child(_PLUGIN.path,'Info.lua'))
             local v = info.VERSION
-            label = string.format('Photo Shoot Agent %d.%d.%d',v.major,v.minor,v.revision)
+            label = string.format('Photo Shoot Agent %d.%d.%d.%d',v.major,v.minor,v.revision,v.build)
             local spec = dofile(Paths.child(_PLUGIN.path,'KeywordSpec.lua'))
             Context.callWithContext('Keyword architecture',function(context)
                 local catalog = App.activeCatalog()
