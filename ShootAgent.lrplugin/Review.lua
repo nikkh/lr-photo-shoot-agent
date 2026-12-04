@@ -134,13 +134,30 @@ function M.run(mode)
                     'Only use after checking and manually correcting every issue in the Metadata panel. No keywords will be created or removed.'
             else error('Unknown review operation') end
             if Dialogs.confirm(label..' — '..mode..' review?',summary,'Confirm','Cancel')~='ok' then return end
+            -- Lightroom cannot expose a new keyword's attributes or localIdentifier
+            -- until the write transaction that created it has committed.
+            if mode=='approve' and not lookup(catalog,shared) then
+                writeGate(catalog,'Create approved Shoot Agent keyword',function()
+                    for _,r in ipairs(records) do
+                        assert(same(read(r.photo),r.original),'Review changed since confirmation')
+                    end
+                    local existing,parent,name=lookup(catalog,shared)
+                    if not existing then
+                        assert(catalog:createKeyword(name,{},true,parent,false),'Keyword creation failed')
+                    end
+                    -- Do not inspect or assign the returned keyword here.
+                end)
+            end
+            local approved
+            if mode=='approve' then
+                approved=assert(lookup(catalog,shared),'Approved keyword missing after creation')
+            end
             writeGate(catalog,'Resolve Shoot Agent review',function()
                 for _,r in ipairs(records) do assert(same(read(r.photo),r.original),'Review changed since confirmation') end
                 local k
                 if mode=='approve' then
-                    local parent,name
-                    k,parent,name=lookup(catalog,shared)
-                    if not k then k=assert(catalog:createKeyword(name,{},true,parent,false),'Keyword creation failed') end
+                    k=assert(lookup(catalog,shared),'Approved keyword no longer exists')
+                    assert(k.localIdentifier==approved.localIdentifier,'Approved keyword changed since creation')
                 end
                 for _,r in ipairs(records) do
                     local p=r.photo
