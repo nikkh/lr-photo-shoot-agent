@@ -170,7 +170,20 @@ function M.run(apply)
                 end
             end)
             assert(result=='executed' or result==nil,'Write gate did not execute')
-            Dialogs.message(label..' — results applied',summary,'info')
+            local collectionOK,collectionErr=Tasks.pcall(function()
+                local photos={}
+                for _,e in ipairs(plan) do
+                    assert(e.photo:getPropertyForPlugin(_PLUGIN,'classifiedBatch')==batch,'Imported batch marker missing')
+                    photos[#photos+1]=e.photo
+                end
+                dofile(Paths.child(_PLUGIN.path,'BatchCollections.lua')).ensure(catalog,{[batch]=photos})
+            end)
+            if collectionOK then
+                Dialogs.message(label..' — results applied',summary..'\nBatch collection verified.','info')
+            else
+                Dialogs.message(label..' — results applied; collection failed',summary..
+                    '\nMetadata already applied. Do not reimport. Run Restore Batch Collections.\n'..tostring(collectionErr),'warning')
+            end
         end)
         if not ok then Dialogs.message(label..' — results failed',tostring(err),'critical') end
     end)
