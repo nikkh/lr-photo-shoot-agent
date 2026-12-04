@@ -57,6 +57,31 @@ Tasks.startAsyncTask(function()
         row(assignments, {'PhotoID','KeywordPath'})
         row(coverage, {'PhotoID','Rating','CaptureYear','CameraModel','FileType','HasGPS','HasTitle','HasCaption','IsVirtualCopy'})
         local photos = catalog:getAllPhotos()
+        local errors = open('metadata-errors.csv')
+        row(errors, {'Accessor','Field','AffectedPhotos','FirstError'})
+        local failures = {}
+        local function read(p, accessor, field)
+            local id = accessor .. ':' .. field
+            local ok, value = Tasks.pcall(function() return p[accessor](p,field) end)
+            if ok then return value,true end
+            local failure = failures[id]
+            if not failure then
+                failure = {accessor,field,0,tostring(value)}
+                failures[id] = failure
+            end
+            failure[3] = failure[3] + 1
+            return nil,false
+        end
+        local function value(p, accessor, field)
+            local v,ok = read(p,accessor,field)
+            if not ok or v == nil then return '' end
+            return v
+        end
+        local function flag(p, accessor, field, predicate)
+            local v,ok = read(p,accessor,field)
+            if not ok then return '' end
+            return predicate(v)
+        end
         for i, p in ipairs(photos) do
             check()
             local direct, inclusive = {}, {}
@@ -75,12 +100,14 @@ Tasks.startAsyncTask(function()
                     end
                 end
             end
-            local date = p:getRawMetadata('dateTimeOriginalISO8601')
+            local date = value(p,'getRawMetadata','dateTimeOriginalISO8601')
             local year = type(date)=='string' and (date:match('^%d%d%d%d') or '') or ''
-            row(coverage,{i,p:getRawMetadata('rating') or 0,year,
-                p:getFormattedMetadata('cameraModel') or '',p:getRawMetadata('fileFormat') or '',
-                p:getRawMetadata('gps') ~= nil,present(p:getFormattedMetadata('title')),
-                present(p:getFormattedMetadata('caption')),p:getRawMetadata('isVirtualCopy') == true})
+            row(coverage,{i,value(p,'getRawMetadata','rating'),year,
+                value(p,'getFormattedMetadata','cameraModel'),value(p,'getRawMetadata','fileFormat'),
+                flag(p,'getRawMetadata','gps',function(v) return v ~= nil end),
+                flag(p,'getFormattedMetadata','title',present),
+                flag(p,'getFormattedMetadata','caption',present),
+                flag(p,'getRawMetadata','isVirtualCopy',function(v) return v == true end)})
             if i % 50 == 0 then
                 progress:setPortionComplete(i,#photos)
                 Tasks.yield()
@@ -91,11 +118,14 @@ Tasks.startAsyncTask(function()
         row(counts,{'KeywordPath','DirectPhotoCount','InclusivePhotoCount'})
         table.sort(entries,function(a,b) return a.path < b.path end)
         for _, e in ipairs(entries) do row(counts,{e.path,e.direct,e.inclusive}) end
+        local errorCount = 0
+        for _, failure in pairs(failures) do row(errors,failure); errorCount=errorCount+1 end
+        assert(errors:flush())
         assert(assignments:flush()); assert(coverage:flush()); assert(counts:flush())
         local done = assert(io.open(Paths.child(dir,'COMPLETE.txt'),'wb'))
-        assert(done:write('Photos: '..#photos..'\nKeywords: '..#entries..'\n'))
+        assert(done:write('Version: 0.1.2\nPhotos: '..#photos..'\nKeywords: '..#entries..'\nMetadata fields with errors: '..errorCount..'\n'))
         assert(done:close())
         progress:done()
-        Dialogs.message('Metadata audit complete',dir,'info')
+        Dialogs.message('Metadata audit 0.1.2 complete',dir .. '\nMetadata fields with errors: ' .. errorCount,'info')
     end)
 end)
