@@ -1,0 +1,178 @@
+local Tasks=import 'LrTasks'
+local App=import 'LrApplication'
+local Dialogs=import 'LrDialogs'
+local Paths=import 'LrPathUtils'
+local M={}
+local function csv(path,header)
+    local f=assert(io.open(path,'rb'))
+    local s=f:read('*a'); f:close()
+    s=s:gsub('^\239\187\191','')
+    local rows,r,field={}, {}, {}
+    local i,state=1,'start'
+    local function push() r[#r+1]=table.concat(field); field={}; state='start' end
+    local function finish() push(); rows[#rows+1]=r; r={} end
+    while i<=#s do
+        local c=s:sub(i,i)
+        if state=='quoted' then
+            if c=='"' then
+                if s:sub(i+1,i+1)=='"' then field[#field+1]='"'; i=i+1 else state='closed' end
+            else field[#field+1]=c end
+        elseif c==',' then push()
+        elseif c=='\r' or c=='\n' then
+            finish()
+            if c=='\r' and s:sub(i+1,i+1)=='\n' then i=i+1 end
+        elseif state=='closed' then error('Unexpected character after CSV quote')
+        elseif c=='"' then assert(state=='start','Invalid CSV quote'); state='quoted'
+        else state='plain'; field[#field+1]=c end
+        i=i+1
+    end
+    assert(state~='quoted','Unclosed CSV quote')
+    if #r>0 or state~='start' then finish() end
+    assert(rows[1] and table.concat(rows[1],',')==header,'Wrong CSV header: '..path)
+    local result={}
+    for n=2,#rows do
+        assert(#rows[n]==#rows[1],'Wrong CSV field count at row '..n)
+        local t={}
+        for j,k in ipairs(rows[1]) do t[k]=rows[n][j] end
+        result[#result+1]=t
+    end
+    return result
+end
+local function str(v) return v==nil and '' or tostring(v) end
+local function set(rows,key)
+    local out={}
+    for _,r in ipairs(rows) do assert(r[key]~='' and not out[r[key]],'Duplicate or empty '..key); out[r[key]]=r end
+    return out
+end
+local function signature(t)
+    local a={}
+    for k in pairs(t) do a[#a+1]=k end
+    table.sort(a); return table.concat(a,'\n')
+end
+local function validate(dir,catalog)
+    local marker=assert(io.open(Paths.child(dir,'COMPLETE.txt'),'rb'),'Original completed batch required'); marker:close()
+    local manifest=set(csv(Paths.child(dir,'manifest.csv'),'Key,Value'),'Key')
+    assert(manifest.SchemaVersion.Value=='1','Unsupported batch schema')
+    local batch=manifest.BatchID.Value
+    local original=set(csv(Paths.child(dir,'metadata.csv'),'PhotoID,PhotoUUID,Filename,VirtualCopy,CaptureDate,Camera,Lens,FocalLength,Aperture,ShutterSpeed,ISO,FileType,Rating,Title,Caption,Latitude,Longitude,PreviewPath,Status'),'PhotoID')
+    local exported=set(csv(Paths.child(dir,'keywords.csv'),'KeywordPath,IncludeOnExport'),'KeywordPath')
+    local assignments={}
+    for _,r in ipairs(csv(Paths.child(dir,'assignments.csv'),'PhotoID,KeywordPath')) do
+        assert(original[r.PhotoID] and exported[r.KeywordPath],'Invalid original assignment')
+        assignments[r.PhotoID]=assignments[r.PhotoID] or {}
+        assignments[r.PhotoID][r.KeywordPath]=true
+    end
+    local results=set(csv(Paths.child(dir,'results.csv'),'SchemaVersion,BatchID,PhotoID,PhotoUUID,Title,Caption,Rating,ReviewCategories,ReviewReasons,ProposedKeywords'),'PhotoID')
+    local additions={}
+    for _,r in ipairs(csv(Paths.child(dir,'result-keywords.csv'),'PhotoID,KeywordPath')) do
+        assert(results[r.PhotoID],'Unknown result assignment photo')
+        additions[r.PhotoID]=additions[r.PhotoID] or {}
+        assert(not additions[r.PhotoID][r.KeywordPath],'Duplicate result keyword')
+        additions[r.PhotoID][r.KeywordPath]=true
+    end
+    local exact,byId={},{}
+    local allowed={['~WHAT']=true,['~ATTRIBUTE']=true,['~PHOTOGRAPHY']=true,['~CONTEXT']=true,['~WHERE']=true,['~REVIEW']=true}
+    local function walk(k,parent,root)
+        local name=k:getName()
+        if name=='~WHO' or name=='~Pets' or name=='~Relationship' or k:getAttributes().keywordType=='person' or (root=='~WHAT' and name=='~Occasion') then return end
+        if not parent and not allowed[name] then return end
+        local path=parent and parent..'|'..name or name
+        assert(not exact[path],'Duplicate live path')
+        exact[path]=k; byId[k.localIdentifier]=path
+        for _,child in ipairs(k:getChildren()) do walk(child,path,root or name) end
+    end
+    for _,k in ipairs(catalog:getKeywords()) do walk(k,nil,nil) end
+    local spec=dofile(Paths.child(_PLUGIN.path,'KeywordSpec.lua'))
+    local approved={}
+    for _,path in ipairs(spec.paths) do
+        if not path:match('|~[^|]+$') and path:find('|',1,true) then approved[path]=true end
+    end
+    local photos={}
+    for _,p in ipairs(catalog:getAllPhotos()) do photos[tostring(p.localIdentifier)]=p end
+    local plan={}
+    for id,o in pairs(original) do
+        if o.Status=='EXPORTED' then assert(results[id],'Missing result for '..id) end
+    end
+    for id,r in pairs(results) do
+        local o=assert(original[id],'Photo not in batch: '..id)
+        assert(o.Status=='EXPORTED' and r.SchemaVersion=='1' and r.BatchID==batch and r.PhotoUUID==o.PhotoUUID,'Result identity mismatch: '..id)
+        local p=assert(photos[id],'Photo missing: '..id)
+        assert(p:getRawMetadata('uuid')==o.PhotoUUID,'Live UUID mismatch: '..id)
+        assert(str(p:getFormattedMetadata('title'))==o.Title and str(p:getFormattedMetadata('caption'))==o.Caption and str(p:getRawMetadata('rating'))==o.Rating,'Title/caption/rating changed: '..id)
+        local gps=p:getRawMetadata('gps')
+        assert(str(gps and gps.latitude)==o.Latitude and str(gps and gps.longitude)==o.Longitude,'GPS changed: '..id)
+        local current={}
+        for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
+            local path=byId[k.localIdentifier]
+            if path then current[path]=true end
+        end
+        assert(signature(current)==signature(assignments[id] or {}),'Keyword assignments changed: '..id)
+        assert(str(p:getPropertyForPlugin(_PLUGIN,'reviewStatus'))=='' and str(p:getPropertyForPlugin(_PLUGIN,'classifiedBatch'))=='','Existing classifier review state: '..id)
+        assert(r.Title=='' or o.Title=='','Cannot replace title: '..id)
+        assert(r.Caption=='' or o.Caption=='','Cannot replace caption: '..id)
+        assert(r.Rating=='' or ((o.Rating=='' or o.Rating=='0') and (r.Rating=='1' or r.Rating=='3' or r.Rating=='5')),'Invalid rating proposal: '..id)
+        assert((r.ReviewCategories=='')==(r.ReviewReasons==''),'Review categories/reasons mismatch')
+        assert(r.ProposedKeywords=='' or r.ReviewReasons~='','Proposed keywords require review')
+        local keys={}
+        for path in pairs(additions[id] or {}) do
+            local root=path:match('^([^|]+)|')
+            assert(root=='~WHAT' or root=='~ATTRIBUTE' or root=='~PHOTOGRAPHY' or root=='~CONTEXT' or root=='~WHERE','Protected keyword path')
+            assert(not path:match('|~[^|]+$'),'Organisational keyword not assignable')
+            if root=='~PHOTOGRAPHY' or root=='~CONTEXT' then assert(approved[path],'Legacy or unapproved photographic keyword') end
+            if root=='~WHERE' then error('Geographic assignment deferred until verified geocoder is implemented') end
+            assert(exported[path] and exact[path],'Unknown keyword: '..path)
+            assert(not current[path],'Already assigned: '..path)
+            keys[#keys+1]=exact[path]
+        end
+        plan[#plan+1]={photo=p,result=r,keys=keys}
+    end
+    assert(#plan>0,'No results')
+    table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
+    return plan,batch
+end
+function M.run(apply)
+    Tasks.startAsyncTask(function()
+        local label='Photo Shoot Agent (version unavailable)'
+        local ok,err=Tasks.pcall(function()
+            local v=dofile(Paths.child(_PLUGIN.path,'Info.lua')).VERSION
+            label=string.format('Photo Shoot Agent %d.%d.%d.%d',v.major,v.minor,v.revision,v.build)
+            local selected=Dialogs.runOpenPanel{title='Select original batch folder containing results',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false}
+            if not selected then return end
+            local catalog=App.activeCatalog()
+            local plan,batch=validate(selected[1],catalog)
+            local count,review=0,0
+            for _,e in ipairs(plan) do count=count+#e.keys; if e.result.ReviewReasons~='' then review=review+1 end end
+            local summary=#plan..' photographs; '..count..' keyword additions; '..review..' requiring review.'
+            if not apply then Dialogs.message(label..' — validation passed',summary,'info'); return end
+            if Dialogs.confirm(label..' — apply results?',summary..'\nExisting metadata preserved. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
+            local result=catalog:withWriteAccessDo('Apply Shoot Agent results',function()
+                local fresh,b=validate(selected[1],catalog)
+                assert(b==batch and #fresh==#plan,'Batch changed')
+                -- Reject changes to the result proposals after confirmation.
+                for i,e in ipairs(fresh) do
+                    for k,v in pairs(e.result) do assert(plan[i].result[k]==v,'Results changed') end
+                    local a,z={},{}
+                    for _,k in ipairs(e.keys) do a[tostring(k.localIdentifier)]=true end
+                    for _,k in ipairs(plan[i].keys) do z[tostring(k.localIdentifier)]=true end
+                    assert(signature(a)==signature(z),'Keyword plan changed')
+                end
+                for _,e in ipairs(fresh) do
+                    local p,r=e.photo,e.result
+                    if r.Title~='' then p:setRawMetadata('title',r.Title) end
+                    if r.Caption~='' then p:setRawMetadata('caption',r.Caption) end
+                    if r.Rating~='' then p:setRawMetadata('rating',tonumber(r.Rating)) end
+                    for _,k in ipairs(e.keys) do p:addKeyword(k) end
+                    p:setPropertyForPlugin(_PLUGIN,'reviewStatus',r.ReviewReasons=='' and 'Complete' or 'Review required')
+                    p:setPropertyForPlugin(_PLUGIN,'reviewCategories',r.ReviewCategories)
+                    p:setPropertyForPlugin(_PLUGIN,'reviewReasons',r.ReviewReasons)
+                    p:setPropertyForPlugin(_PLUGIN,'proposedKeywords',r.ProposedKeywords)
+                    p:setPropertyForPlugin(_PLUGIN,'classifiedBatch',batch)
+                end
+            end)
+            assert(result=='executed' or result==nil,'Write gate did not execute')
+            Dialogs.message(label..' — results applied',summary,'info')
+        end)
+        if not ok then Dialogs.message(label..' — results failed',tostring(err),'critical') end
+    end)
+end
+return M
