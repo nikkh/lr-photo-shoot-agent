@@ -92,3 +92,7 @@ Keep ~Angle Of View and its existing back view, bottom view, front view, profile
 
 ## Scope boundary
 This is the photographic/context vocabulary specification, not a rewrite of the entire subject taxonomy. Biological errors, duplicate subject terms and building status semantics require a separate controlled audit. Migration mappings are in keyword-migration.md.
+
+
+## 0.2.1 implementation update
+Retain existing lowercase canonical paths for framing close-up, full body, headshot, upper body and treatment black and white, duotone, monotone; seven case-only mappings are no-ops. New descriptive photographic leaf keywords default to Include on Export true (including environment, viewpoint and effects); purpose, context, project, role and organisational containers default false. Existing export settings are unchanged. Creation does not add synonyms. Migration preview includes direct source/destination overlap and unique missing assignments per eligible destination (destination totals repeat on mapping rows; do not sum repeated totals). Apply Additive Keyword Migration only adds mappings marked COPY, MOVE or CONSOLIDATE; all others remain advisory. Original keywords retained, local attempt log and completion marker. No production write authorised by this documentation. Test on disposable backed-up catalogue before production creation or migration. Runtime testing pending; failures may leave attempted log entries, which are not proof of committed changes. Do not publish logs containing catalogue identifiers.
