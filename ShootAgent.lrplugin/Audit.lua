@@ -75,12 +75,12 @@ Tasks.startAsyncTask(function()
                     end
                 end
             end
-            local date = p:getRawMetadata('dateTimeOriginal')
-            local year = type(date)=='number' and os.date('%Y',date + 978307200) or ''
+            local date = p:getRawMetadata('dateTimeOriginalISO8601')
+            local year = type(date)=='string' and (date:match('^%d%d%d%d') or '') or ''
             row(coverage,{i,p:getRawMetadata('rating') or 0,year,
                 p:getFormattedMetadata('cameraModel') or '',p:getRawMetadata('fileFormat') or '',
-                p:getRawMetadata('gps') ~= nil,present(p:getRawMetadata('title')),
-                present(p:getRawMetadata('caption')),p:getRawMetadata('isVirtualCopy') == true})
+                p:getRawMetadata('gps') ~= nil,present(p:getFormattedMetadata('title')),
+                present(p:getFormattedMetadata('caption')),p:getRawMetadata('isVirtualCopy') == true})
             if i % 50 == 0 then
                 progress:setPortionComplete(i,#photos)
                 Tasks.yield()
