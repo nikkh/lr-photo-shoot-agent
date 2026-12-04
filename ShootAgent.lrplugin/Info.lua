@@ -4,10 +4,11 @@ return {
     LrToolkitIdentifier = "com.nikkh.lr-photo-shoot-agent",
     LrPluginName = "Photo Shoot Agent",
     LrLibraryMenuItems = {
-        { title = "Export Metadata Audit (0.2.0)", file = "Audit.lua" },
-        { title = "Validate Keyword Architecture (0.2.0)", file = "ValidateKeywords.lua" },
-        { title = "Preview Keyword Migration (0.2.0)", file = "PreviewMigration.lua" },
-        { title = "Create Missing Keywords (0.2.0)", file = "CreateKeywords.lua" },
+        { title = "Export Metadata Audit (0.2.1)", file = "Audit.lua" },
+        { title = "Validate Keyword Architecture (0.2.1)", file = "ValidateKeywords.lua" },
+        { title = "Preview Keyword Migration (0.2.1)", file = "PreviewMigration.lua" },
+        { title = "Create Missing Keywords (0.2.1)", file = "CreateKeywords.lua" },
+        { title = "Apply Additive Keyword Migration (0.2.1)", file = "ApplyMigration.lua" },
     },
-    VERSION = { major = 0, minor = 2, revision = 0, build = 5 },
+    VERSION = { major = 0, minor = 2, revision = 1, build = 6 },
 }
