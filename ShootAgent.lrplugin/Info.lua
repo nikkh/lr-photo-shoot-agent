@@ -4,7 +4,7 @@ return {
     LrToolkitIdentifier = "com.nikkh.lr-photo-shoot-agent",
     LrPluginName = "Photo Shoot Agent",
     LrLibraryMenuItems = {
-        { title = "Export Metadata Audit (0.1.2)", file = "Audit.lua" },
+        { title = "Export Metadata Audit (0.1.3)", file = "Audit.lua" },
     },
-    VERSION = { major = 0, minor = 1, revision = 2, build = 3 },
+    VERSION = { major = 0, minor = 1, revision = 3, build = 4 },
 }
