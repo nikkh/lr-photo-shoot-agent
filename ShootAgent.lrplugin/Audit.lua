@@ -6,6 +6,11 @@ local Paths = import 'LrPathUtils'
 local Progress = import 'LrProgressScope'
 local Context = import 'LrFunctionContext'
 
+local info = dofile(Paths.child(_PLUGIN.path, 'Info.lua'))
+local v = info.VERSION
+local version = string.format('%d.%d.%d', v.major, v.minor, v.revision)
+local label = 'Photo Shoot Agent ' .. version
+
 local function row(file, values)
     local out = {}
     for i = 1, #values do
@@ -20,8 +25,8 @@ local allowed = { ['~WHAT']=true, ['~ATTRIBUTE']=true, ['~PHOTOGRAPHY']=true, ['
 local blocked = { ['~WHO']=true, ['~WHERE']=true, ['~Pets']=true,
     ['~Occasion']=true, ['~Relationship']=true }
 Tasks.startAsyncTask(function()
+    local ok, err = Tasks.pcall(function()
     Context.callWithContext('Shoot Agent audit', function(context)
-        Dialogs.attachErrorDialogToFunctionContext(context)
         local chosen = Dialogs.runOpenPanel { title='Choose audit destination',
             canChooseFiles=false, canChooseDirectories=true, allowsMultipleSelection=false }
         if not chosen then return end
@@ -66,7 +71,7 @@ Tasks.startAsyncTask(function()
             if ok then return value,true end
             local failure = failures[id]
             if not failure then
-                failure = {accessor,field,0,tostring(value)}
+                failure = {accessor,field,0,label .. ': ' .. tostring(value)}
                 failures[id] = failure
             end
             failure[3] = failure[3] + 1
@@ -123,9 +128,13 @@ Tasks.startAsyncTask(function()
         assert(errors:flush())
         assert(assignments:flush()); assert(coverage:flush()); assert(counts:flush())
         local done = assert(io.open(Paths.child(dir,'COMPLETE.txt'),'wb'))
-        assert(done:write('Version: 0.1.2\nPhotos: '..#photos..'\nKeywords: '..#entries..'\nMetadata fields with errors: '..errorCount..'\n'))
+        assert(done:write('Version: '..version..'\nPhotos: '..#photos..'\nKeywords: '..#entries..'\nMetadata fields with errors: '..errorCount..'\n'))
         assert(done:close())
         progress:done()
-        Dialogs.message('Metadata audit 0.1.2 complete',dir .. '\nMetadata fields with errors: ' .. errorCount,'info')
+        Dialogs.message(label .. ' — audit complete',dir .. '\nMetadata fields with errors: ' .. errorCount,'info')
     end)
+    end)
+    if not ok then
+        Dialogs.message(label .. ' — audit failed', tostring(err), 'critical')
+    end
 end)
