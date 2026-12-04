@@ -8,7 +8,7 @@ local Context = import 'LrFunctionContext'
 
 local info = dofile(Paths.child(_PLUGIN.path, 'Info.lua'))
 local v = info.VERSION
-local version = string.format('%d.%d.%d', v.major, v.minor, v.revision)
+local version = string.format('%d.%d.%d.%d', v.major, v.minor, v.revision, v.build)
 local label = 'Photo Shoot Agent ' .. version
 
 local function row(file, values)
