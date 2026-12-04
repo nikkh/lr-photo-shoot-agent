@@ -21,7 +21,7 @@ end
 local function present(v)
     return v ~= nil and tostring(v):match('%S') ~= nil
 end
-local allowed = { ['~WHAT']=true, ['~ATTRIBUTE']=true, ['~PHOTOGRAPHY']=true, ['~REVIEW']=true }
+local allowed = { ['~WHAT']=true, ['~ATTRIBUTE']=true, ['~PHOTOGRAPHY']=true, ['~REVIEW']=true, ['~CONTEXT']=true }
 local blocked = { ['~WHO']=true, ['~WHERE']=true, ['~Pets']=true,
     ['~Occasion']=true, ['~Relationship']=true }
 Tasks.startAsyncTask(function()
@@ -48,7 +48,7 @@ Tasks.startAsyncTask(function()
         local function walk(k, parent)
             check()
             local name = k:getName()
-            if blocked[name] or k:getAttributes().keywordType == 'person' then return end
+            if (blocked[name] and not (parent and parent.path == '~CONTEXT' and name == '~Occasion')) or k:getAttributes().keywordType == 'person' then return end
             if not parent and not allowed[name] then return end
             local e = { path=parent and (parent.path .. '|' .. name) or name,
                 parent=parent, direct=0, inclusive=0 }
