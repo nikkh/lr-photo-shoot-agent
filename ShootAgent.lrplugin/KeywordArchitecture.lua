@@ -147,10 +147,17 @@ function M.run(mode)
                         return
                     end
                     -- Conflicts are deliberately not provisioned. No existing keyword is edited.
+                    local publicCount = 0
+                    for _,path in ipairs(missing) do
+                        if exportable(path) then publicCount = publicCount + 1 end
+                    end
                     local decision = Dialogs.confirm(label .. ' — create keywords?',
-                        'Create ' .. #missing .. ' missing paths (including containers), using category-specific Include on Export settings.\n\n' ..
-                        table.concat(missing,'\n') ..
-                        '\n\nNo assignments, moves, merges or deletions. Use a backed-up test catalogue first.',
+                        'Create ' .. #missing .. ' missing keyword paths (including containers).\n\n' ..
+                        'Included on export: ' .. publicCount .. '\n' ..
+                        'Not included on export: ' .. (#missing - publicCount) .. '\n\n' ..
+                        'See Validate Keyword Architecture for the full list.\n' ..
+                        'No existing keywords or photo assignments will be changed.\n' ..
+                        'Use a backed-up test catalogue first.',
                         'Create','Cancel')
                     if decision ~= 'ok' then return end
                     local created = 0
