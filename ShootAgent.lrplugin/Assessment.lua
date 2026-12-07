@@ -1,11 +1,13 @@
 local M={}
-M.version='pilot-1'
+M.version='pilot-2'
+local rubrics={['pilot-1']={weights={25,20,15,25,15},thresholds={40,55,70,85}},['pilot-2']={weights={25,15,15,35,10},thresholds={45,57,70,80}}}
+function M.supports(version) return rubrics[version]~=nil end
 M.header='PhotoID,PhotoUUID,BatchID,RubricVersion,Composition,Focus,Exposure,Impact,Cleanliness,Rationale'
 M.fields={'aiRating','aiScore','aiComposition','aiFocus','aiExposure','aiImpact','aiCleanliness','aiRationale','aiRubric','aiAssessmentDate','aiAssessmentBatch'}
 function M.parse(r)
-    assert(r.RubricVersion==M.version,'Unsupported AI assessment rubric')
+    local rubric=assert(rubrics[r.RubricVersion],'Unsupported AI assessment rubric')
     local names={'Composition','Focus','Exposure','Impact','Cleanliness'}
-    local weights={25,20,15,25,15}
+    local weights=rubric.weights
     local values,score={},0
     for i,k in ipairs(names) do
         local v=tonumber(r[k])
@@ -14,11 +16,12 @@ function M.parse(r)
         score=score+v*weights[i]/10
     end
     assert(r.Rationale:match('%S') and #r.Rationale<=1024,'Assessment rationale required')
-    local rating=score<40 and 1 or score<55 and 2 or score<70 and 3 or score<85 and 4 or 5
+    local t=rubric.thresholds
+    local rating=score<t[1] and 1 or score<t[2] and 2 or score<t[3] and 3 or score<t[4] and 4 or 5
     return {aiRating=tostring(rating),aiScore=string.format('%.1f',score),
         aiComposition=tostring(values[1]),aiFocus=tostring(values[2]),aiExposure=tostring(values[3]),
         aiImpact=tostring(values[4]),aiCleanliness=tostring(values[5]),aiRationale=r.Rationale,
-        aiRubric=M.version,aiAssessmentBatch=r.BatchID}
+        aiRubric=r.RubricVersion,aiAssessmentBatch=r.BatchID}
 end
 function M.read(p)
     local t={}
