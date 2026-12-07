@@ -70,6 +70,12 @@ Tasks.startAsyncTask(function()
                 for _,child in ipairs(k:getChildren()) do walk(child,path,root or name) end
             end
             for _,k in ipairs(catalog:getKeywords()) do walk(k,nil,nil) end
+            local state=dofile(Paths.child(_PLUGIN.path,'ClassificationState.lua'))
+            -- Local snapshot only: never include historical review comments in upload ZIP.
+            local stateFile=open('classification-state.csv')
+            local stateHeader={'PhotoID'}
+            for _,k in ipairs(state.fields) do stateHeader[#stateHeader+1]=k end
+            row(stateFile,stateHeader)
             local metadata=open('metadata.csv')
             local assignments=open('assignments.csv')
             local errors=open('errors.csv')
@@ -152,6 +158,10 @@ Tasks.startAsyncTask(function()
                     str(fmt('cameraModel')),str(fmt('lens')),str(fmt('focalLength')),str(fmt('aperture')),
                     str(fmt('shutterSpeed')),str(fmt('isoSpeedRating')),str(raw('fileFormat')),str(raw('rating')),
                     str(fmt('title')),str(fmt('caption')),lat,lon,relative,status})
+                local saved=state.read(p)
+                local stateRow={id}
+                for _,k in ipairs(state.fields) do stateRow[#stateRow+1]=saved[k] end
+                row(stateFile,stateRow)
                 local assigned={}
                 for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
                     local path=byId[k.localIdentifier]
@@ -163,7 +173,7 @@ Tasks.startAsyncTask(function()
             check()
             row(manifest,{'ExportedCount',exported}); row(manifest,{'SkippedCount',skipped})
             row(manifest,{'OptionalMetadataErrors',optionalErrors})
-            for _,f in ipairs({manifest,metadata,assignments,keywords,errors}) do assert(f:flush()) end
+            for _,f in ipairs({manifest,metadata,assignments,keywords,errors,stateFile}) do assert(f:flush()) end
             -- Delete only the dedicated render scratch directory; never a source path.
             assert(Files.delete(scratch),'Cannot remove temporary render directory; batch incomplete')
             local marker=assert(io.open(Paths.child(dir,'COMPLETE.txt'),'wb'))
