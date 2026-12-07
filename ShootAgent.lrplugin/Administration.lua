@@ -5,6 +5,7 @@ local Context=import 'LrFunctionContext'
 local Tasks=import 'LrTasks'
 local Paths=import 'LrPathUtils'
 local commands={
+    {title='Audit legacy keyword usage',value='LegacyRationalisation.lua'},
     {title='Restore Previous Metadata',value='RestoreMetadata.lua'},
     {title='Validate classification results (without applying)',value='ValidateResults.lua'},
     {title='Export metadata audit',value='Audit.lua'},
