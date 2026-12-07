@@ -4,9 +4,11 @@ local Dialogs=import 'LrDialogs'
 local Paths=import 'LrPathUtils'
 local Files=import 'LrFileUtils'
 local prefs=import 'LrPrefs'.prefsForPlugin()
+local guard=dofile(Paths.child(_PLUGIN.path,'MigrationGuard.lua'))
 local journal=dofile(Paths.child(_PLUGIN.path,'RecoveryJournal.lua'))
 Tasks.startAsyncTask(function()
     local ok,err=Tasks.pcall(function()
+        guard.run('Restore Previous Metadata',function()
         local selected=Dialogs.runOpenPanel{title='Select Recovery journal (not its .after or .applied file)',canChooseFiles=true,canChooseDirectories=false,allowsMultipleSelection=false,initialDirectory=prefs.batchRoot}
         if not selected then return end
         local path=selected[1]
@@ -59,6 +61,7 @@ Tasks.startAsyncTask(function()
         local marker=assert(io.open(path..'.restored','wb'))
         assert(marker:write(undo.path..'\n')); assert(marker:close())
         if skipped>0 then Dialogs.message('Restore completed with exclusions',summary..'\nExcluded photographs were not modified. This journal has been consumed; inspect excluded photographs manually.','warning') end
+        end)
     end)
     if not ok then Dialogs.message('Restore Previous Metadata failed',tostring(err),'critical') end
 end)
