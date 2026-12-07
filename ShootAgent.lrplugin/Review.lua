@@ -38,6 +38,7 @@ local function pathParts(path)
     return parts
 end
 local function validateTarget(path)
+    assert(dofile(Paths.child(_PLUGIN.path,'EnrichmentPolicy.lua')).assignable(path),'Retired or manually managed keyword')
     pathParts(path)
     if path:match('^~PHOTOGRAPHY|') then assert(genrePolicy.allowed(path),'Retired or invalid genre target') end
 end
