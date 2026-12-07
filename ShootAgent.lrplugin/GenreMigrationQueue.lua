@@ -45,36 +45,91 @@ Tasks.startAsyncTask(function()
                 for i,m in ipairs(mappings) do lines[#lines+1]=m[1]..': '..#groups[i] end
                 if Dialogs.confirm('Build genre migration queues?',table.concat(lines,'\n')..
                     '\n\nCreate or refresh five dedicated regular collections. No keyword assignments change. Run this command again after importing batches to refresh membership.','Build','Cancel')~='ok' then return end
-                local ran=false
+                local function write(label,fn)
+                    local ran=false
+                    local result=catalog:withWriteAccessDo(label,function() fn(); ran=true end)
+                    assert(ran and (result=='executed' or result==nil),'Queue write did not execute: '..label)
+                end
+                local name='Photo Shoot Agent - Genre Migration'
+                local function findSet()
+                    local found
+                    for _,s in ipairs(catalog:getChildCollectionSets()) do
+                        if s:getName()==name then
+                            assert(not found,'Duplicate genre migration collection set')
+                            found=s
+                        end
+                    end
+                    return found
+                end
+                if not findSet() then
+                    write('Create genre migration collection set',function()
+                        assert(not findSet(),'Collection set appeared; retry')
+                        assert(catalog:createCollectionSet(name,nil,false),'Cannot create migration collection set')
+                    end)
+                end
+                -- SDK does not expose new collection information until commit.
+                local set=assert(findSet(),'Migration collection set missing after commit')
+                local function findCollections()
+                    local found={}
+                    for _,c in ipairs(set:getChildCollections()) do
+                        local title=c:getName()
+                        for i,m in ipairs(mappings) do
+                            if title=='Legacy - '..m[1] then
+                                assert(not found[i],'Duplicate migration collection: '..title)
+                                assert(not c:isSmartCollection(),'Queue name conflicts with Smart Collection: '..title)
+                                found[i]=c
+                            end
+                        end
+                    end
+                    return found
+                end
+                local existing=findCollections()
+                local missing=false
+                for i in ipairs(mappings) do if not existing[i] then missing=true end end
+                if missing then
+                    write('Create genre migration collections',function()
+                        local live=findCollections()
+                        for i,m in ipairs(mappings) do
+                            if not live[i] then
+                                assert(catalog:createCollection('Legacy - '..m[1],set,false),'Cannot create migration collection')
+                            end
+                        end
+                    end)
+                end
+                local collections=findCollections()
+                for i in ipairs(mappings) do assert(collections[i],'Migration collection missing after commit') end
                 local first
-                local result=catalog:withWriteAccessDo('Build genre migration queues',function()
+                write('Populate genre migration queues',function()
                     local fresh=scan(catalog,nil)
-                    for i,m in ipairs(mappings) do
+                    for i in ipairs(mappings) do
                         local seen={}
                         for _,p in ipairs(groups[i]) do seen[p.localIdentifier]=true end
                         assert(#fresh[i]==#groups[i],'Queue membership changed; retry')
                         for _,p in ipairs(fresh[i]) do assert(seen[p.localIdentifier],'Queue membership changed; retry') end
                     end
-                    local name='Photo Shoot Agent - Genre Migration'
-                    local set
-                    for _,s in ipairs(catalog:getChildCollectionSets()) do if s:getName()==name then set=s; break end end
-                    if not set then set=assert(catalog:createCollectionSet(name,nil,false),'Cannot create migration collection set') end
-                    for i,m in ipairs(mappings) do
-                        local title='Legacy - '..m[1]
-                        local collection
-                        for _,c in ipairs(set:getChildCollections()) do if c:getName()==title then collection=c; break end end
-                        if collection then
-                            assert(not collection:isSmartCollection(),'Queue name conflicts with Smart Collection')
-                            local existing=collection:getPhotos()
-                            if #existing>0 then collection:removePhotos(existing) end
-                        else
-                            collection=assert(catalog:createCollection(title,set,false),'Cannot create migration collection')
+                    for i in ipairs(mappings) do
+                        local collection=collections[i]
+                        local wanted,current,add,remove={},{},{},{}
+                        for _,p in ipairs(fresh[i]) do wanted[p.localIdentifier]=true end
+                        for _,p in ipairs(collection:getPhotos()) do
+                            current[p.localIdentifier]=true
+                            if not wanted[p.localIdentifier] then remove[#remove+1]=p end
                         end
-                        if #fresh[i]>0 then collection:addPhotos(fresh[i]); first=first or collection end
+                        for _,p in ipairs(fresh[i]) do
+                            if not current[p.localIdentifier] then add[#add+1]=p end
+                        end
+                        if #remove>0 then collection:removePhotos(remove) end
+                        if #add>0 then collection:addPhotos(add) end
+                        if #fresh[i]>0 then first=first or collection end
                     end
-                    ran=true
                 end)
-                assert(ran and (result=='executed' or result==nil),'Queue write did not execute')
+                for i in ipairs(mappings) do
+                    local actual=collections[i]:getPhotos()
+                    local wanted={}
+                    for _,p in ipairs(groups[i]) do wanted[p.localIdentifier]=true end
+                    assert(#actual==#groups[i],'Queue count verification failed')
+                    for _,p in ipairs(actual) do assert(wanted[p.localIdentifier],'Queue membership verification failed') end
+                end
                 if first then catalog:setActiveSources({first}) end
                 Dialogs.message('Genre migration queues built',table.concat(lines,'\n')..'\nRefresh queues after processing. No photo metadata changed.','info')
             end)
