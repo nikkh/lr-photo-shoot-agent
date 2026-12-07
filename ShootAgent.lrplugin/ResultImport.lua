@@ -8,6 +8,7 @@ local prefs=import 'LrPrefs'.prefsForPlugin()
 local M={}
 local state=dofile(Paths.child(_PLUGIN.path,'ClassificationState.lua'))
 local assessment=dofile(Paths.child(_PLUGIN.path,'Assessment.lua'))
+local issues=dofile(Paths.child(_PLUGIN.path,'ReviewIssues.lua'))
 local function csv(path,header)
     local f=assert(io.open(path,'rb'))
     local s=f:read('*a'); f:close()
@@ -104,6 +105,34 @@ local function validate(dir,catalog,resultDir)
             assessments[r.PhotoID]=assessment.parse(r)
         end
         for id in pairs(results) do assert(assessments[id],'Missing AI assessment: '..id) end
+    end
+    local incomingIssues,issueKeys={},{}
+    local issueFile=Paths.child(resultDir,'result-review-issues.csv')
+    local structured=Files.exists(issueFile)=='file'
+    if manifest.ReviewIssueSchema then
+        assert(manifest.ReviewIssueSchema.Value=='1' and structured,'Structured review issue CSV required')
+    end
+    if structured then
+        for _,r in ipairs(csv(issueFile,issues.header)) do
+            local o=assert(original[r.PhotoID],'Unknown review photo')
+            assert(results[r.PhotoID] and o.Status=='EXPORTED' and r.PhotoUUID==o.PhotoUUID and r.BatchID==batch,'Review issue identity mismatch')
+            assert(#r.IssueKey<=240 and r.IssueKey:match('^[%w][%w_.:%-]+$') and not r.IssueKey:match('^legacy%-'),'Invalid review issue key')
+            assert(r.Category:match('%S') and #r.Category<=128 and not r.Category:find('[\r\n%z]'),'Invalid review category')
+            assert(r.Reason:match('%S') and #r.Reason<=4096 and not r.Reason:find('%z'),'Invalid review reason')
+            assert(#r.ProposedKeyword<=512 and #r.IncorrectKeyword<=512 and not r.ProposedKeyword:find('[\r\n%z]') and not r.IncorrectKeyword:find('[\r\n%z]'),'Invalid review keyword')
+            assert(r.IncorrectKeyword=='' or (r.ProposedKeyword~='' and r.ProposedKeyword~=r.IncorrectKeyword),'Replacement proposal requires distinct keyword')
+            issueKeys[r.PhotoID]=issueKeys[r.PhotoID] or {}
+            assert(not issueKeys[r.PhotoID][r.IssueKey],'Duplicate review issue key')
+            issueKeys[r.PhotoID][r.IssueKey]=true
+            incomingIssues[r.PhotoID]=incomingIssues[r.PhotoID] or {}
+            local i=issues.legacy(r.IssueKey,r.Category,r.Reason,r.ProposedKeyword,batch)
+            i.incorrect=r.IncorrectKeyword
+            incomingIssues[r.PhotoID][#incomingIssues[r.PhotoID]+1]=i
+        end
+    end
+    local reviewSnapshots
+    if manifest.ReviewIssueSchema then
+        reviewSnapshots=set(csv(Paths.child(dir,'review-state.csv'),'PhotoID,Ledger'),'PhotoID')
     end
     local additions={}
     for _,r in ipairs(csv(Paths.child(resultDir,'result-keywords.csv'),'PhotoID,KeywordPath')) do
@@ -211,6 +240,20 @@ local function validate(dir,catalog,resultDir)
         end
         assert((r.ReviewCategories=='')==(r.ReviewReasons==''),'Review categories/reasons mismatch')
         assert(r.ProposedKeywords=='' or r.ReviewReasons~='','Proposed keywords require review')
+        local oldLedger=issues.read(p)
+        if reviewSnapshots then
+            assert(reviewSnapshots[id] and reviewSnapshots[id].Ledger==oldLedger,'Structured review changed since export: '..id)
+        else
+            assert(oldLedger=='','Structured review requires a fresh export: '..id)
+        end
+        local incoming=incomingIssues[id] or {}
+        if structured then
+            assert(r.ReviewCategories=='' and r.ReviewReasons=='' and r.ProposedKeywords=='','Use structured issue CSV rather than legacy review columns')
+        elseif r.ReviewReasons~='' then
+            incoming={issues.legacy('legacy-incoming:'..batch,r.ReviewCategories,r.ReviewReasons,r.ProposedKeywords,batch)}
+        end
+        local reviewRecords,addedIssues,suppressedIssues=issues.merge(issues.load(p,saved),incoming,batch)
+        local reviewSummary=issues.summary(reviewRecords)
         local keys={}
         for path in pairs(additions[id] or {}) do
             local root=path:match('^([^|]+)|')
@@ -243,7 +286,7 @@ local function validate(dir,catalog,resultDir)
         end
         table.sort(corrections,function(a,b) return a.path<b.path end)
         local oldLabel,pick,eligible=workflow(p)
-        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption}
+        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues}
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
@@ -281,21 +324,23 @@ function M.run(apply)
             local plan,batch=validate(dir,catalog,resultDir)
             prefs.lastBatchFolder=dir
             local count,review,green,protected,reclassified,deferred,removed,assessed=0,0,0,0,0,0,0,0
-            local textCount=0
+            local textCount,newIssues=0,0
             for _,e in ipairs(plan) do
                 for _ in pairs(e.textCorrections) do textCount=textCount+1 end
                 removed=removed+#e.corrections
                 if e.assessment then assessed=assessed+1 end
                 if e.previously then
                     reclassified=reclassified+1
-                    if e.result.ReviewReasons~='' then deferred=deferred+1 end
+                    -- Previously decided issues are retained individually.
                 end
+                newIssues=newIssues+e.addedIssues
+                deferred=deferred+e.suppressedIssues
                 if not e.eligible then protected=protected+1
                 elseif e.oldLabel~='green' then green=green+1 end
             end
-            for _,e in ipairs(plan) do count=count+#e.keys; if (e.previously and e.saved.reviewStatus=='Review required') or (not e.previously and e.result.ReviewReasons~='') then review=review+1 end end
+            for _,e in ipairs(plan) do count=count+#e.keys; if e.reviewSummary.open>0 then review=review+1 end end
             local summary=#plan..' photographs (comprehensive classification); '..count..' keyword additions; '..review..' requiring review.\n'..green..' to label Green; '..protected..' red/rejected labels protected.'
-            summary=summary..'\n'..reclassified..' previously classified; existing review decisions retained. '..deferred..' new review proposals on those photos not applied.'
+            summary=summary..'\n'..reclassified..' previously classified. '..newIssues..' new review issues; '..deferred..' previously decided issues not reopened.'
             summary=summary..'\n'..removed..' explicit keyword corrections.'
             summary=summary..'\n'..assessed..' independent AI assessments; native stars unchanged.'
             summary=summary..'\n'..textCount..' explicit title/caption corrections.'
@@ -345,6 +390,7 @@ function M.run(apply)
                 -- Reject changes to the result proposals after confirmation.
                 for i,e in ipairs(fresh) do
                     assert(state.same(e.saved,plan[i].saved),'Classification state changed after confirmation')
+                    assert(e.oldLedger==plan[i].oldLedger and issues.pack(e.reviewRecords)==issues.pack(plan[i].reviewRecords),'Review issue plan changed after confirmation')
                     assert(assessment.same(e.oldAssessment,plan[i].oldAssessment),'AI assessment changed after confirmation')
                     assert((e.assessment==nil)==(plan[i].assessment==nil),'Assessment plan changed')
                     if e.assessment then assert(assessment.same(e.assessment,plan[i].assessment),'Assessment plan changed') end
@@ -373,12 +419,7 @@ function M.run(apply)
                     if e.assessment then assessment.write(p,e.assessment,os.date('%Y-%m-%d')) end
                     for _,k in ipairs(e.keys) do p:addKeyword(k) end
                     for _,c in ipairs(e.corrections) do p:removeKeyword(c.old) end
-                    if not e.previously then
-                    p:setPropertyForPlugin(_PLUGIN,'reviewStatus',r.ReviewReasons=='' and 'Complete' or 'Review required')
-                    p:setPropertyForPlugin(_PLUGIN,'reviewCategories',r.ReviewCategories)
-                    p:setPropertyForPlugin(_PLUGIN,'reviewReasons',r.ReviewReasons)
-                    p:setPropertyForPlugin(_PLUGIN,'proposedKeywords',r.ProposedKeywords)
-                    end
+                    issues.write(p,e.reviewRecords)
                     p:setPropertyForPlugin(_PLUGIN,'batchHistory',state.append(e.saved,batch))
                     p:setPropertyForPlugin(_PLUGIN,'classifiedBatch',batch)
                     if e.eligible and e.oldLabel~='green' then p:setRawMetadata('colorNameForLabel','green') end
@@ -410,6 +451,10 @@ function M.run(apply)
             end
             local collectionOK,collectionErr=Tasks.pcall(function()
                 for _,e in ipairs(plan) do
+                    assert(issues.read(e.photo)==issues.pack(e.reviewRecords),'Review ledger verification failed')
+                    for _,k in ipairs({'reviewStatus','reviewCategories','reviewReasons','proposedKeywords'}) do
+                        assert(str(e.photo:getPropertyForPlugin(_PLUGIN,k))==e.reviewSummary[k],'Review summary verification failed: '..k)
+                    end
                     if e.assessment then
                         local stored=assessment.read(e.photo)
                         for k,v in pairs(e.assessment) do assert(stored[k]==v,'AI assessment verification failed: '..k) end
