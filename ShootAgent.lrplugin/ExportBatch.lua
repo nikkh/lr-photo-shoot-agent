@@ -9,6 +9,7 @@ local Progress=import 'LrProgressScope'
 local Export=import 'LrExportSession'
 local UUID=import 'LrUUID'
 local Shell=import 'LrShell'
+local Date=import 'LrDate'
 local function quote(s) return "'"..s:gsub("'", "'\\''").."'" end
 local function hasGPS(gps)
     return type(gps)=='table' and type(gps.latitude)=='number' and type(gps.longitude)=='number'
@@ -105,6 +106,10 @@ Tasks.startAsyncTask(function()
             assert(manifest:flush())
             local progress=Progress{title=label..' — exporting batch',functionContext=context}
             progress:setCancelable(true)
+            local started=Date.currentTime()
+            progress:setCaption('Reading keyword hierarchy')
+            progress:setPortionComplete(0,100)
+            Tasks.yield()
             local function check() if progress:isCanceled() then error('Export cancelled; batch incomplete') end end
             local allowed={['~WHAT']=true,['~ATTRIBUTE']=true,['~PHOTOGRAPHY']=true,['~CONTEXT']=true,['~WHERE']=true,['~REVIEW']=true}
             local blocked={['~WHO']=true,['~Pets']=true,['~Relationship']=true}
@@ -125,6 +130,8 @@ Tasks.startAsyncTask(function()
                 for _,child in ipairs(k:getChildren()) do walk(child,path,root or name) end
             end
             for _,k in ipairs(catalog:getKeywords()) do walk(k,nil,nil) end
+            local keywordSeconds=Date.currentTime()-started
+            progress:setPortionComplete(2,100)
             local state=dofile(Paths.child(_PLUGIN.path,'ClassificationState.lua'))
             -- Local snapshot only: never include historical review comments in upload ZIP.
             local stateFile=open('classification-state.csv')
@@ -164,6 +171,10 @@ Tasks.startAsyncTask(function()
                     expected[id]='render'
                 end
             end
+            local renderStart=Date.currentTime()
+            local renderCount,waitTotal,waitMax=0,0,0
+            progress:setCaption('Preparing preview rendering')
+            Tasks.yield()
             if #stills>0 then
                 local session=Export{photosToExport=stills,exportSettings={
                             LR_export_destinationType='specificFolder',LR_export_destinationPathPrefix=scratch,
@@ -181,7 +192,13 @@ Tasks.startAsyncTask(function()
                     local id=tostring(rendition.photo.localIdentifier)
                     assert(expected[id]=='render' and not attempted[id],'Unexpected or duplicate rendition photo ID')
                     attempted[id]=true
+                    progress:setCaption('Rendering preview '..(renderCount+1)..' of '..#stills)
+                    Tasks.yield()
+                    local waitStart=Date.currentTime()
                     local success,path=rendition:waitForRender()
+                    local elapsed=Date.currentTime()-waitStart
+                    waitTotal=waitTotal+elapsed
+                    waitMax=math.max(waitMax,elapsed)
                     check()
                     if success then
                         local target=Paths.child(previews,id..'.jpg')
@@ -190,6 +207,9 @@ Tasks.startAsyncTask(function()
                         assert(Files.exists(target),'Preview missing after render')
                         rendered[id]=true
                     else row(errors,{id,'preview',label..': '..tostring(path)}) end
+                    renderCount=renderCount+1
+                    progress:setPortionComplete(2+78*renderCount/#stills,100)
+                    Tasks.yield()
                 end
                 check()
                 for _,p in ipairs(stills) do
@@ -197,6 +217,11 @@ Tasks.startAsyncTask(function()
                     assert(attempted[id],'Export session ended before all renditions were returned; batch incomplete')
                 end
             end
+            local renderSeconds=Date.currentTime()-renderStart
+            local metadataStart=Date.currentTime()
+            progress:setPortionComplete(80,100)
+            progress:setCaption('Extracting photograph metadata')
+            Tasks.yield()
             local exported,skipped=0,0
             local ids,uuids={},{}
             for i,p in ipairs(photos) do
@@ -235,12 +260,18 @@ Tasks.startAsyncTask(function()
                     local path=byId[k.localIdentifier]
                     if path and not assigned[path] then row(assignments,{id,path}); assigned[path]=true end
                 end
-                progress:setPortionComplete(i,#photos)
+                progress:setCaption('Extracting metadata '..i..' of '..#photos)
+                progress:setPortionComplete(80+15*i/#photos,100)
                 Tasks.yield()
             end
             check()
             row(manifest,{'ExportedCount',exported}); row(manifest,{'SkippedCount',skipped})
             row(manifest,{'OptionalMetadataErrors',optionalErrors})
+            row(manifest,{'KeywordExtractionSeconds',string.format('%.2f',keywordSeconds)})
+            row(manifest,{'PreviewRenderSeconds',string.format('%.2f',renderSeconds)})
+            row(manifest,{'MetadataExtractionSeconds',string.format('%.2f',Date.currentTime()-metadataStart)})
+            row(manifest,{'MeanRenditionWaitSeconds',string.format('%.2f',renderCount>0 and waitTotal/renderCount or 0)})
+            row(manifest,{'MaxRenditionWaitSeconds',string.format('%.2f',waitMax)})
             for _,f in ipairs({manifest,metadata,assignments,keywords,errors,stateFile,assessmentFile}) do assert(f:flush()) end
             -- Delete only the dedicated render scratch directory; never a source path.
             assert(Files.delete(scratch),'Cannot remove temporary render directory; batch incomplete')
@@ -249,15 +280,31 @@ Tasks.startAsyncTask(function()
             assert(marker:close())
             check()
             progress:setCaption('Creating upload ZIP')
+            Tasks.yield()
+            local zipStart=Date.currentTime()
             local archive=Paths.child(dir,Paths.leafName(dir)..'.zip')
             local partial=Paths.child(dir,'upload-partial.zip')
             assert(not Files.exists(archive) and not Files.exists(partial),'Archive already exists')
             local command='cd '..quote(dir)..' && /usr/bin/zip -q -r '..quote(partial)..' manifest.csv metadata.csv keywords.csv assignments.csv errors.csv COMPLETE.txt previews'
             assert(Tasks.execute(command)==0,'ZIP creation failed; original batch folder retained: '..dir)
+            local zipSeconds=Date.currentTime()-zipStart
+            progress:setPortionComplete(98,100)
+            progress:setCaption('Verifying upload ZIP')
+            Tasks.yield()
+            local verifyStart=Date.currentTime()
             assert(Tasks.execute('/usr/bin/unzip -tq '..quote(partial))==0,'ZIP integrity check failed; original batch retained: '..dir)
             check()
             assert(Files.move(partial,archive),'Cannot publish completed ZIP')
             assert(Files.exists(archive),'Completed ZIP missing')
+            local verifySeconds=Date.currentTime()-verifyStart
+            -- Final archive timings are local because the archive already exists.
+            local timing=assert(io.open(Paths.child(dir,'export-timing.csv'),'wb'))
+            row(timing,{'Stage','Seconds'})
+            row(timing,{'ZIP creation',string.format('%.2f',zipSeconds)})
+            row(timing,{'ZIP verification and publication',string.format('%.2f',verifySeconds)})
+            row(timing,{'Total after progress initialization',string.format('%.2f',Date.currentTime()-started)})
+            assert(timing:close())
+            progress:setPortionComplete(100,100)
             prefs.batchRoot=chosen[1]
             prefs.lastBatchFolder=dir
             progress:done()
