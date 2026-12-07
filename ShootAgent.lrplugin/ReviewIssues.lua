@@ -1,0 +1,107 @@
+local M={}
+M.header='PhotoID,PhotoUUID,BatchID,IssueKey,Category,Reason,ProposedKeyword,IncorrectKeyword'
+M.fields={'key','category','reason','proposed','incorrect','status','firstBatch','lastBatch','decisionDate'}
+local function encode(s)
+    return (s:gsub('[%%\t\r\n]',function(c) return string.format('%%%02X',string.byte(c)) end))
+end
+local function decode(s)
+    return (s:gsub('%%(%x%x)',function(h) return string.char(tonumber(h,16)) end))
+end
+function M.pack(records)
+    local rows={}
+    for _,r in ipairs(records) do
+        local cols={}
+        for i,k in ipairs(M.fields) do cols[i]=encode(r[k] or '') end
+        rows[#rows+1]=table.concat(cols,'\t')
+    end
+    return table.concat(rows,'\n')
+end
+function M.unpack(s)
+    local records,seen={},{}
+    for line in s:gmatch('[^\n]+') do
+        local cols={}
+        for v in (line..'\t'):gmatch('(.-)\t') do cols[#cols+1]=decode(v) end
+        assert(#cols==#M.fields,'Invalid stored review record')
+        local r={}
+        for i,k in ipairs(M.fields) do r[k]=cols[i] end
+        assert(r.key~='' and not seen[r.key],'Duplicate stored review issue')
+        assert(r.status=='Open' or r.status=='Approved' or r.status=='Declined' or r.status=='Resolved','Invalid review decision')
+        seen[r.key]=true
+        records[#records+1]=r
+    end
+    return records
+end
+function M.read(p)
+    return p:getPropertyForPlugin(_PLUGIN,'reviewIssueLedger') or ''
+end
+-- Preserve old multi-line summaries as a single unresolved group. Never infer
+-- how independent legacy categories, reasons and proposed paths correspond.
+function M.legacy(key,category,reason,proposed,batch)
+    return {key=key,category=category,reason=reason,proposed=proposed,incorrect='',
+        status='Open',firstBatch=batch,lastBatch=batch,decisionDate=''}
+end
+function M.load(p,saved)
+    local records=M.unpack(M.read(p))
+    if #records==0 and saved.reviewStatus=='Review required' then
+        records[1]=M.legacy('legacy-existing',saved.reviewCategories,saved.reviewReasons,saved.proposedKeywords,saved.classifiedBatch)
+    end
+    return records
+end
+function M.merge(records,incoming,batch)
+    local added,suppressed=0,0
+    local existing={}
+    for _,r in ipairs(records) do existing[r.key]=r end
+    for _,r in ipairs(incoming) do
+        local old=existing[r.key]
+        -- Older results have no stable keys; deduplicate exact legacy groups.
+        if r.key:match('^legacy%-incoming:') then
+            for _,candidate in ipairs(records) do
+                if candidate.category==r.category and candidate.reason==r.reason and candidate.proposed==r.proposed and candidate.incorrect==r.incorrect then old=candidate; break end
+            end
+        end
+        if old then
+            assert(old.category==r.category and old.proposed==r.proposed and old.incorrect==r.incorrect,'Review issue key reused for a different issue')
+            if old.status=='Open' then
+                old.reason=r.reason
+                old.lastBatch=batch
+            else suppressed=suppressed+1 end
+        else
+            r.firstBatch=batch; r.lastBatch=batch; r.status='Open'; r.decisionDate=''
+            records[#records+1]=r; existing[r.key]=r; added=added+1
+        end
+    end
+    return records,added,suppressed
+end
+function M.summary(records)
+    local categories,reasons,proposed={}, {}, {}
+    local seen={}
+    local open=0
+    for _,r in ipairs(records) do
+        if r.status=='Open' then
+            open=open+1
+            categories[#categories+1]=r.category
+            reasons[#reasons+1]=r.reason
+            if r.proposed~='' and not seen[r.proposed] then
+                proposed[#proposed+1]=r.proposed; seen[r.proposed]=true
+            end
+        end
+    end
+    return {reviewStatus=open>0 and 'Review required' or 'Complete',
+        reviewCategories=table.concat(categories,'\n'),reviewReasons=table.concat(reasons,'\n'),
+        proposedKeywords=table.concat(proposed,'\n'),open=open}
+end
+function M.write(p,records)
+    local summary=M.summary(records)
+    p:setPropertyForPlugin(_PLUGIN,'reviewIssueLedger',M.pack(records))
+    for _,k in ipairs({'reviewStatus','reviewCategories','reviewReasons','proposedKeywords'}) do
+        p:setPropertyForPlugin(_PLUGIN,k,summary[k])
+    end
+end
+function M.resolveAll(records,status,date)
+    assert(status=='Approved' or status=='Declined' or status=='Resolved','Invalid resolution')
+    for _,r in ipairs(records) do
+        if r.status=='Open' then r.status=status; r.decisionDate=date end
+    end
+    return records
+end
+return M
