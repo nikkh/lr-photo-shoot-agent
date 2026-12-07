@@ -14,6 +14,9 @@ local mappings={
     {'~PHOTOGRAPHY|~Purpose|Day trips','~CONTEXT|~Activity|Day trip'},
     {'~PHOTOGRAPHY|~Purpose|Family gatherings','~CONTEXT|~Activity|Family gathering'},
     {'~PHOTOGRAPHY|~Purpose|Short breaks','~CONTEXT|~Activity|Short break'},
+    {'~PHOTOGRAPHY|~Purpose|Family Birthdays','~CONTEXT|~Occasion|Birthday'},
+    {'~PHOTOGRAPHY|~Purpose|Other Birthdays','~CONTEXT|~Occasion|Birthday'},
+    {'~PHOTOGRAPHY|~Purpose|Holiday Snaps','~CONTEXT|~Activity|Holiday'},
 }
 -- Conservative: any keyword rule containing the legacy leaf blocks removal,
 -- even if it may actually refer to its replacement.
