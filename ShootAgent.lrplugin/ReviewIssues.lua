@@ -137,6 +137,26 @@ function M.closePlaceholders(records,text,date,batch)
     end
     return count
 end
+-- Narrow migration of the known historical domestic-cattle warning.
+function M.closeObsoleteGenres(records,present,date,batch)
+    local correct='~PHOTOGRAPHY|~Genre|domestic animal photography'
+    local legacy='~PHOTOGRAPHY|~Genre|wildlife photography'
+    local wildlife='~PHOTOGRAPHY|~Genre|nature photography|wildlife photography'
+    if not present[correct] or present[legacy] or present[wildlife] then return 0 end
+    local count=0
+    for _,r in ipairs(records) do
+        if r.status=='Open' and r.category=='Classification' and r.proposed=='' and r.incorrect=='' and
+            r.reason=='Domestic cattle are not wildlife. Domestic animal photography exists in the exported hierarchy but is not yet in the approved plugin genre list; landscape genre added for this composition.' then
+            r.status='Auto resolved'
+            r.decisionDate=date
+            if batch then r.lastBatch=batch end
+            local event=date..' | Domestic animal genre assigned; both wildlife genre assignments absent.'
+            r.resolutionEvidence=(r.resolutionEvidence and r.resolutionEvidence~='' and r.resolutionEvidence..'\n\n' or '')..event
+            count=count+1
+        end
+    end
+    return count
+end
 function M.summary(records)
     local categories,reasons,proposed={}, {}, {}
     local seen={}
