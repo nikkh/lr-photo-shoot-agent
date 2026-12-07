@@ -5,24 +5,20 @@ local Context=import 'LrFunctionContext'
 local Tasks=import 'LrTasks'
 local Paths=import 'LrPathUtils'
 local commands={
-    {title='Build or refresh genre migration queues',value='GenreMigrationQueue.lua'},
-    {title='Retire redundant legacy context',value='RetireLegacyContext.lua'},
-    {title='Retire legacy camera keywords',value='RetireCameraKeywords.lua'},
-    {title='Audit camera keyword retirement',value='AuditCameraRetirement.lua'},
-    {title='Remove redundant legacy assignments',value='RemoveRedundantLegacy.lua'},
-    {title='Audit legacy keyword usage',value='LegacyRationalisation.lua'},
-    {title='Restore Previous Metadata',value='RestoreMetadata.lua'},
-    {title='Validate classification results (without applying)',value='ValidateResults.lua'},
-    {title='Export metadata audit',value='Audit.lua'},
-    {title='Export Smart Collection audit',value='SmartCollectionAudit.lua'},
-    {title='Configure Workflow Smart Collections',value='ConfigureWorkflow.lua'},
-    {title='Configure AI Rating Smart Collections',value='ConfigureAIRatings.lua'},
-    {title='Validate keyword architecture',value='ValidateKeywords.lua'},
-    {title='Preview keyword migration',value='PreviewMigration.lua'},
-    {title='Create missing keywords',value='CreateKeywords.lua'},
-    {title='Apply additive keyword migration',value='ApplyMigration.lua'},
-    {title='Restore batch collections',value='RestoreBatchCollections.lua'},
+    {title='Recovery — Restore Previous Metadata',value='RestoreMetadata.lua'},
+    {title='Diagnostics — Validate classification results (without applying)',value='ValidateResults.lua'},
+    {title='Diagnostics — Export metadata audit',value='Audit.lua'},
+    {title='Keywords — Validate keyword architecture',value='ValidateKeywords.lua'},
+    {title='Keywords — Create missing keywords',value='CreateKeywords.lua'},
+    {title='Migration — Audit legacy keyword usage',value='LegacyRationalisation.lua'},
+    {title='Migration — Preview keyword migration',value='PreviewMigration.lua'},
+    {title='Migration — Apply additive keyword migration',value='ApplyMigration.lua'},
+    {title='Migration — Remove redundant legacy assignments',value='RemoveRedundantLegacy.lua'},
+    {title='Migration — Retire redundant legacy context',value='RetireLegacyContext.lua'},
+    {title='Migration — Audit camera keyword retirement',value='AuditCameraRetirement.lua'},
+    {title='Migration — Retire legacy camera keywords',value='RetireCameraKeywords.lua'},
 }
+
 Tasks.startAsyncTask(function()
     local ok,err=Tasks.pcall(function()
         local chosen
@@ -36,7 +32,7 @@ Tasks.startAsyncTask(function()
                     bind_to_object=props,
                     spacing=f:control_spacing(),
                     f:static_text{title='Select a maintenance or diagnostic operation.'},
-                    f:popup_menu{items=commands,value=Views.bind('command'),width_in_chars=45},
+                    f:popup_menu{items=commands,value=Views.bind('command'),width_in_chars=65},
                     f:static_text{title='Existing confirmation and safety checks still apply.'},
                 },
                 actionVerb='Continue',
