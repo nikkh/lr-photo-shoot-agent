@@ -75,7 +75,7 @@ function M.merge(records,incoming,batch)
     return records,added,suppressed
 end
 -- Only explicit evidence-backed resolutions; silence is never resolution.
-function M.reconcile(records, resolutions, incomingKeys, present, batch, date)
+function M.reconcile(records, resolutions, incomingKeys, present, batch, date, genreCorrections)
     local count=0
     local byKey={}
     for _,r in ipairs(records) do byKey[r.key]=r end
@@ -91,6 +91,14 @@ function M.reconcile(records, resolutions, incomingKeys, present, batch, date)
             assert(r.category=='Species identification' or r.category=='Subject identification','Identification resolution requires identification issue')
             assert(r.proposed=='' or r.proposed==c.ConfirmedKeyword,'Confirmation differs from proposal')
             assert(r.incorrect=='' or not present[r.incorrect],'Incorrect keyword is still assigned')
+        elseif c.ResolutionType=='Genre corrected' then
+            assert(r.category=='Metadata conflict','Genre closure requires metadata conflict issue')
+            assert(r.proposed=='' or r.proposed==c.ConfirmedKeyword,'Genre confirmation differs from proposal')
+            local matched=false
+            for old,new in pairs(genreCorrections or {}) do
+                if new==c.ConfirmedKeyword and not present[old] and (r.incorrect=='' or r.incorrect==old) then matched=true end
+            end
+            assert(matched,'Genre resolution requires a validated genre replacement in this import')
         else error('Unsupported automatic resolution type') end
         r.status='Auto resolved'
         r.lastBatch=batch
