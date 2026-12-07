@@ -106,7 +106,7 @@ local function individual(catalog,label)
                 bind_to_object=props,spacing=f:control_spacing(),
                 f:static_text{title=p:getFormattedMetadata('fileName') or ''},
                 f:popup_menu{items=items,value=Views.bind('key'),width_in_chars=55},
-                f:edit_field{value=Views.bind('detail'),width_in_chars=65,height_in_lines=10,enabled=false},
+                f:static_text{title=Views.bind('detail'),width_in_chars=65,height_in_lines=12},
             },actionVerb='Continue',
         }
         if result~='ok' then return end
