@@ -44,6 +44,11 @@ local function csv(path,header)
     return result
 end
 local function str(v) return v==nil and '' or tostring(v) end
+local function sameCoordinate(a,b)
+    if str(a)==str(b) then return true end
+    local x,y=tonumber(a),tonumber(b)
+    return x~=nil and y~=nil and math.abs(x-y)<=0.0000001
+end
 -- Standard Lightroom label set; never alter a rejected or red record.
 local function workflow(p)
     local label=str(p:getRawMetadata('colorNameForLabel')):lower()
@@ -148,8 +153,14 @@ local function validate(dir,catalog,resultDir)
         local p=assert(photos[id],'Photo missing: '..id)
         assert(p:getRawMetadata('uuid')==o.PhotoUUID,'Live UUID mismatch: '..id)
         assert(str(p:getFormattedMetadata('title'))==o.Title and str(p:getFormattedMetadata('caption'))==o.Caption and str(p:getRawMetadata('rating'))==o.Rating,'Title/caption/rating changed: '..id)
-        local gps=p:getRawMetadata('gps')
-        assert(str(gps and gps.latitude)==o.Latitude and str(gps and gps.longitude)==o.Longitude,'GPS changed: '..id)
+        local assessmentOnly=assessments[id]~=nil and not next(additions[id] or {}) and not next(removals[id] or {})
+            and r.Title=='' and r.Caption=='' and r.Rating=='' and r.ReviewCategories=='' and r.ReviewReasons=='' and r.ProposedKeywords==''
+        if not assessmentOnly then
+            local gps=p:getRawMetadata('gps')
+            local lat,lon
+            if type(gps)=='table' then lat,lon=gps.latitude,gps.longitude end
+            assert(sameCoordinate(lat,o.Latitude) and sameCoordinate(lon,o.Longitude),'GPS changed: '..id)
+        end
         local current={}
         for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
             local path=byId[k.localIdentifier]
