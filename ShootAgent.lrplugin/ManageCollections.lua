@@ -5,6 +5,7 @@ local Views=import 'LrView'
 local Context=import 'LrFunctionContext'
 local Binding=import 'LrBinding'
 local commands={
+ {title='Rationalise legacy Smart Collections',value='ProductionCollections.lua'},
  {title='Consolidate Photo Shoot Agent collections',value='ConsolidateCollections.lua'},
  {title='Build or refresh genre migration queues',value='GenreMigrationQueue.lua'},
  {title='Restore historical batch collections',value='RestoreBatchCollections.lua'},
