@@ -323,6 +323,12 @@ local function validate(dir,catalog,resultDir)
         -- explicit replacement mechanism as any other directly assigned genre.
         -- Neither arbitrary legacy dimensions nor unapproved targets are permitted.
         local autoResolved=issues.reconcile(reviewRecords,resolutions[id] or {},issueKeys[id] or {},finalKeywords,batch,os.date('%Y-%m-%d'),genreCorrections)
+        local finalText={}
+        for _,field in ipairs({'Title','Caption'}) do
+            local correction=(textCorrections[id] or {})[field]
+            finalText[field:lower()]=correction and correction.ReplacementText or (r[field]~='' and r[field] or o[field])
+        end
+        autoResolved=autoResolved+issues.closePlaceholders(reviewRecords,finalText,os.date('%Y-%m-%d'),batch)
         local reviewSummary=issues.summary(reviewRecords)
         local oldLabel,pick,eligible=workflow(p)
         plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
