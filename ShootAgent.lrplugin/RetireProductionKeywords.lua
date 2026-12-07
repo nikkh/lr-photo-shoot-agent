@@ -88,4 +88,5 @@ Tasks.startAsyncTask(function()
             end)
         end)
     end)
-    if not ok then Dialogs.message('Production keyword retirement failed',tostring(err),'critical') endend)
+    if not ok then Dialogs.message('Production keyword retirement failed',tostring(err),'critical') end
+end)
