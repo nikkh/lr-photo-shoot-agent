@@ -68,6 +68,167 @@ local function writeGate(catalog,title,fn)
     local result=catalog:withWriteAccessDo(title,function() fn(); ran=true end)
     assert(ran and (result=='executed' or result==nil),'Write gate did not execute')
 end
+local function individual(catalog,label)
+    local selected=catalog:getTargetPhotos()
+    assert(#selected==1,'Select exactly one photograph for individual review')
+    local p=selected[1]
+    local original=read(p)
+    local records=issues.load(p,original)
+    local items,byKey={},{}
+    for _,r in ipairs(records) do
+        if r.status=='Open' then
+            items[#items+1]={title=tostring(#items+1)..' — '..r.category,value=r.key}
+            byKey[r.key]=r
+        end
+    end
+    if #items==0 then Dialogs.message(label,'No outstanding issues on this photograph.','info'); return end
+    local Views=import 'LrView'
+    local Binding=import 'LrBinding'
+    local Context=import 'LrFunctionContext'
+    local chosen,decision
+    Context.callWithContext('Choose review issue',function(context)
+        local props=Binding.makePropertyTable(context)
+        local f=Views.osFactory()
+        props.key=items[1].value
+        props.detail=''
+        local function refresh()
+            local r=byKey[props.key]
+            if r then
+                props.detail=r.reason..'\n\nProposed keyword: '..(r.proposed~='' and r.proposed or '(none)')..
+                    '\nIncorrect keyword: '..(r.incorrect~='' and r.incorrect or '(none)')
+            end
+        end
+        props:addObserver('key',refresh)
+        refresh()
+        local result=Dialogs.presentModalDialog{
+            title=label..' — individual review',
+            contents=f:column{
+                bind_to_object=props,spacing=f:control_spacing(),
+                f:static_text{title=p:getFormattedMetadata('fileName') or ''},
+                f:popup_menu{items=items,value=Views.bind('key'),width_in_chars=55},
+                f:edit_field{value=Views.bind('detail'),width_in_chars=65,height_in_lines=10,enabled=false},
+            },actionVerb='Continue',
+        }
+        if result~='ok' then return end
+        chosen=byKey[props.key]
+    end)
+    if not chosen then return end
+    Context.callWithContext('Choose review decision',function(context)
+        local props=Binding.makePropertyTable(context)
+        local f=Views.osFactory()
+        local actions={}
+        if chosen.proposed~='' and not chosen.key:match('^legacy%-') then
+            actions[#actions+1]={title='Approve keyword proposal',value='Approved'}
+        elseif chosen.category=='New keyword' and #lines(chosen.proposed)==1 and chosen.incorrect=='' then
+            actions[#actions+1]={title='Approve keyword proposal',value='Approved'}
+        end
+        actions[#actions+1]={title='Decline this issue / proposal',value='Declined'}
+        actions[#actions+1]={title='Mark this issue manually resolved',value='Resolved'}
+        props.decision='Resolved'
+        local result=Dialogs.presentModalDialog{
+            title=label..' — choose decision',
+            contents=f:column{
+                bind_to_object=props,spacing=f:control_spacing(),
+                f:static_text{title=chosen.category},
+                f:popup_menu{items=actions,value=Views.bind('decision'),width_in_chars=48},
+                f:static_text{title='Only the selected issue will be closed. Other issues remain open.'},
+            },actionVerb='Continue',
+        }
+        if result=='ok' then decision=props.decision end
+    end)
+    if not decision then return end
+    assert(same(read(p),original),'Review changed during selection')
+    local old,new,oldId,newId
+    local create=false
+    local oldAssigned,newAssigned=false,false
+    local summary=decision..': '..chosen.category..'\n\n'..chosen.reason
+    if decision=='Approved' then
+        pathParts(chosen.proposed)
+        new=lookup(catalog,chosen.proposed)
+        create=not new
+        newId=new and new.localIdentifier
+        newAssigned=new and has(p,new) or false
+        summary=summary..'\n\n'..(create and 'Create and assign: ' or 'Assign: ')..chosen.proposed
+        if chosen.incorrect~='' then
+            pathParts(chosen.incorrect)
+            assert(chosen.incorrect~=chosen.proposed,'Replacement must differ from incorrect keyword')
+            assert(chosen.incorrect:match('^[^|]+')==chosen.proposed:match('^[^|]+'),'Replacement must remain in same keyword root')
+            old=assert(lookup(catalog,chosen.incorrect),'Incorrect keyword no longer exists; review manually')
+            oldId=old.localIdentifier
+            oldAssigned=has(p,old)
+            assert(oldAssigned,'Incorrect keyword is not directly assigned; review manually')
+            summary=summary..'\nRemove assignment: '..chosen.incorrect
+        end
+    else
+        summary=summary..'\n\nNo keywords or descriptive metadata will change.'
+    end
+    if Dialogs.confirm(label..' — confirm individual decision?',summary,'Confirm','Cancel')~='ok' then return end
+    local Files=import 'LrFileUtils'
+    local UUID=import 'LrUUID'
+    local prefs=import 'LrPrefs'.prefsForPlugin()
+    local root=prefs.batchRoot
+    if type(root)~='string' or Files.exists(root)~='directory' then
+        local folder=Dialogs.runOpenPanel{title='Choose review audit destination',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false}
+        if not folder then return end
+        root=folder[1]
+    end
+    local function verify()
+        assert(same(read(p),original),'Review changed since confirmation')
+        if decision=='Approved' then
+            local current=lookup(catalog,chosen.proposed)
+            if newId then assert(current and current.localIdentifier==newId and has(p,current)==newAssigned,'Proposed keyword changed since confirmation')
+            else assert(not current,'Proposed keyword appeared since confirmation; retry') end
+            if oldId then
+                local k=assert(lookup(catalog,chosen.incorrect),'Incorrect keyword disappeared')
+                assert(k.localIdentifier==oldId and has(p,k),'Incorrect assignment changed since confirmation')
+            end
+        end
+    end
+    verify()
+    local auditPath=Paths.child(root,'ReviewDecision-'..UUID.generateUUID()..'.csv')
+    local file=assert(io.open(auditPath,'wb'))
+    local function row(values)
+        local out={}
+        for i,v in ipairs(values) do out[i]='"'..tostring(v):gsub('"','""')..'"' end
+        assert(file:write(table.concat(out,',')..'\r\n'))
+    end
+    row({'PhotoID','PhotoUUID','IssueKey','Decision','Category','Reason','ProposedKeyword','IncorrectKeyword','ProposedPreviouslyAssigned','IncorrectPreviouslyAssigned','CreateKeyword','PriorLedger','Date'})
+    row({p.localIdentifier,p:getRawMetadata('uuid'),chosen.key,decision,chosen.category,chosen.reason,chosen.proposed,chosen.incorrect,newAssigned,oldAssigned,create,original.reviewIssueLedger,os.date('%Y-%m-%d %H:%M:%S')})
+    assert(file:close())
+    if create then
+        writeGate(catalog,'Create approved review keyword',function()
+            verify()
+            local existing,parent,name=lookup(catalog,chosen.proposed)
+            assert(not existing,'Proposed keyword already exists')
+            assert(catalog:createKeyword(name,{},true,parent,false),'Keyword creation failed')
+        end)
+        new=assert(lookup(catalog,chosen.proposed),'New keyword not found after creation')
+        newId=new.localIdentifier
+    end
+    writeGate(catalog,'Resolve individual Shoot Agent issue',function()
+        verify()
+        if decision=='Approved' then
+            local k=assert(lookup(catalog,chosen.proposed),'Approved keyword missing')
+            if not has(p,k) then p:addKeyword(k) end
+            if oldId then p:removeKeyword(assert(lookup(catalog,chosen.incorrect))) end
+        end
+        chosen.status=decision
+        chosen.decisionDate=os.date('%Y-%m-%d')
+        issues.write(p,records)
+    end)
+    assert(issues.read(p)==issues.pack(records),'Review ledger verification failed')
+    local expected=issues.summary(records)
+    for _,k in ipairs({'reviewStatus','reviewCategories','reviewReasons','proposedKeywords'}) do
+        assert((p:getPropertyForPlugin(_PLUGIN,k) or '')==expected[k],'Review summary verification failed: '..k)
+    end
+    if decision=='Approved' then
+        assert(has(p,assert(lookup(catalog,chosen.proposed))),'Approved assignment verification failed')
+        if oldId then assert(not has(p,assert(lookup(catalog,chosen.incorrect))),'Incorrect assignment removal verification failed') end
+    end
+    local marker=assert(io.open(auditPath..'.applied','wb'))
+    assert(marker:write('Verified individual decision\n')); assert(marker:close())
+    Dialogs.message(label..' — issue resolved',decision..'. '..expected.open..' outstanding issues remain.\nAudit: '..auditPath,'info')
+end
 function M.run(mode)
     Tasks.startAsyncTask(function()
         local label='Photo Shoot Agent (version unavailable)'
@@ -97,6 +258,7 @@ function M.run(mode)
                 catalog:setActiveSources({collection})
                 return
             end
+            if mode=='individual' then individual(catalog,label); return end
             local selected=catalog:getTargetPhotos()
             assert(#selected>0,'Select photographs first')
             local records={}
