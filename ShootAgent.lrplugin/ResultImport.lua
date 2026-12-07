@@ -87,7 +87,19 @@ local function validate(dir,catalog,resultDir)
         assert(not additions[r.PhotoID][r.KeywordPath],'Duplicate result keyword')
         additions[r.PhotoID][r.KeywordPath]=true
     end
-    local exact,byId={},{}
+    local removals={}
+    local removalFile=Paths.child(resultDir,'result-removals.csv')
+    if Files.exists(removalFile)=='file' then
+        for _,r in ipairs(csv(removalFile,'PhotoID,KeywordPath,ReplacementPath,Reason')) do
+            assert(results[r.PhotoID],'Unknown correction photo')
+            assert(r.Reason:match('%S') and #r.Reason<=1024,'Correction requires concise reason')
+            assert(r.KeywordPath~=r.ReplacementPath,'Correction must change keyword')
+            removals[r.PhotoID]=removals[r.PhotoID] or {}
+            assert(not removals[r.PhotoID][r.KeywordPath],'Duplicate removal')
+            removals[r.PhotoID][r.KeywordPath]=r
+        end
+    end
+    local exact,byId={},{} 
     local allowed={['~WHAT']=true,['~ATTRIBUTE']=true,['~PHOTOGRAPHY']=true,['~CONTEXT']=true,['~WHERE']=true,['~REVIEW']=true}
     local function walk(k,parent,root)
         local name=k:getName()
@@ -148,8 +160,28 @@ local function validate(dir,catalog,resultDir)
             assert(not current[path],'Already assigned: '..path)
             keys[#keys+1]=exact[path]
         end
+        local corrections={}
+        for path,change in pairs(removals[id] or {}) do
+            local root=path:match('^([^|]+)|')
+            local replacementRoot=change.ReplacementPath:match('^([^|]+)|')
+            assert(root=='~WHAT' or root=='~ATTRIBUTE' or root=='~PHOTOGRAPHY','Protected removal path')
+            assert(root==replacementRoot,'Replacement must be in same classification dimension')
+            assert(not path:match('|~[^|]+$') and not change.ReplacementPath:match('|~[^|]+$'),'Organisational keyword correction prohibited')
+            if root=='~PHOTOGRAPHY' then
+                assert(path:match('^~PHOTOGRAPHY|~Genre|') or path:match('^~PHOTOGRAPHY|~Environment|'),'Only genre/environment corrections supported')
+                assert(change.ReplacementPath:match('^~PHOTOGRAPHY|~Genre|') and path:match('^~PHOTOGRAPHY|~Genre|') or change.ReplacementPath:match('^~PHOTOGRAPHY|~Environment|') and path:match('^~PHOTOGRAPHY|~Environment|'),'Replacement must be in same photographic category')
+                assert(approved[change.ReplacementPath],'Unapproved replacement')
+            end
+            assert(current[path] and exported[path] and exact[path],'Removal must be an existing direct assignment: '..path)
+            assert(not (additions[id] or {})[path],'Cannot add and remove same keyword')
+            assert(exported[change.ReplacementPath] and exact[change.ReplacementPath],'Unknown replacement')
+            assert(current[change.ReplacementPath] or (additions[id] or {})[change.ReplacementPath],'Replacement must be retained or added')
+            assert(not (removals[id] or {})[change.ReplacementPath],'Replacement also removed')
+            corrections[#corrections+1]={old=exact[path],new=exact[change.ReplacementPath],path=path,replacement=change.ReplacementPath,reason=change.Reason}
+        end
+        table.sort(corrections,function(a,b) return a.path<b.path end)
         local oldLabel,pick,eligible=workflow(p)
-        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously}
+        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections}
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
@@ -186,8 +218,9 @@ function M.run(apply)
             local catalog=App.activeCatalog()
             local plan,batch=validate(dir,catalog,resultDir)
             prefs.lastBatchFolder=dir
-            local count,review,green,protected,reclassified,deferred=0,0,0,0,0,0
+            local count,review,green,protected,reclassified,deferred,removed=0,0,0,0,0,0,0
             for _,e in ipairs(plan) do
+                removed=removed+#e.corrections
                 if e.previously then
                     reclassified=reclassified+1
                     if e.result.ReviewReasons~='' then deferred=deferred+1 end
@@ -198,8 +231,29 @@ function M.run(apply)
             for _,e in ipairs(plan) do count=count+#e.keys; if (e.previously and e.saved.reviewStatus=='Review required') or (not e.previously and e.result.ReviewReasons~='') then review=review+1 end end
             local summary=#plan..' photographs; '..count..' keyword additions; '..review..' requiring review.\n'..green..' to label Green; '..protected..' red/rejected labels protected.'
             summary=summary..'\n'..reclassified..' previously classified; existing review decisions retained. '..deferred..' new review proposals on those photos not applied.'
+            summary=summary..'\n'..removed..' explicit keyword corrections.'
             if not apply then Dialogs.message(label..' — validation passed',summary,'info'); return end
-            if Dialogs.confirm(label..' — apply results?',summary..'\nExisting metadata preserved. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
+            if Dialogs.confirm(label..' — apply results?',summary..'\nOnly explicit validated corrections remove existing keywords. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
+            local auditPath
+            if removed>0 then
+                local UUID=import 'LrUUID'
+                auditPath=Paths.child(dir,'corrections-'..UUID.generateUUID()..'.csv')
+                local audit=assert(io.open(auditPath,'wb'))
+                local function writeRow(values)
+                    local out={}
+                    for i,v in ipairs(values) do out[i]='"'..tostring(v):gsub('"','""')..'"' end
+                    assert(audit:write(table.concat(out,',')..'\r\n'))
+                end
+                writeRow({'BatchID','PhotoID','PhotoUUID','RemovedPath','ReplacementPath','Reason','ReplacementPreviouslyAssigned'})
+                for _,e in ipairs(plan) do
+                    local added={}
+                    for _,k in ipairs(e.keys) do added[k.localIdentifier]=true end
+                    for _,c in ipairs(e.corrections) do
+                        writeRow({batch,e.result.PhotoID,e.result.PhotoUUID,c.path,c.replacement,c.reason,tostring(not added[c.new.localIdentifier])})
+                    end
+                end
+                assert(audit:close())
+            end
             local result=catalog:withWriteAccessDo('Apply Shoot Agent results',function()
                 local fresh,b=validate(dir,catalog,resultDir)
                 assert(b==batch and #fresh==#plan,'Batch changed')
@@ -212,6 +266,11 @@ function M.run(apply)
                     for _,k in ipairs(e.keys) do a[tostring(k.localIdentifier)]=true end
                     for _,k in ipairs(plan[i].keys) do z[tostring(k.localIdentifier)]=true end
                     assert(signature(a)==signature(z),'Keyword plan changed')
+                    assert(#e.corrections==#plan[i].corrections,'Correction plan changed')
+                    for j,c in ipairs(e.corrections) do
+                        local old=plan[i].corrections[j]
+                        assert(c.path==old.path and c.replacement==old.replacement and c.reason==old.reason and c.old.localIdentifier==old.old.localIdentifier and c.new.localIdentifier==old.new.localIdentifier,'Correction plan changed')
+                    end
                 end
                 for _,e in ipairs(fresh) do
                     local p,r=e.photo,e.result
@@ -219,6 +278,7 @@ function M.run(apply)
                     if r.Caption~='' then p:setRawMetadata('caption',r.Caption) end
                     if r.Rating~='' then p:setRawMetadata('rating',tonumber(r.Rating)) end
                     for _,k in ipairs(e.keys) do p:addKeyword(k) end
+                    for _,c in ipairs(e.corrections) do p:removeKeyword(c.old) end
                     if not e.previously then
                     p:setPropertyForPlugin(_PLUGIN,'reviewStatus',r.ReviewReasons=='' and 'Complete' or 'Review required')
                     p:setPropertyForPlugin(_PLUGIN,'reviewCategories',r.ReviewCategories)
@@ -231,6 +291,19 @@ function M.run(apply)
                 end
             end)
             assert(result=='executed' or result==nil,'Write gate did not execute')
+            if auditPath then
+                -- Verify direct assignment state after committed write, before marking audit applied.
+                for _,e in ipairs(plan) do
+                    local present={}
+                    for _,k in ipairs(e.photo:getRawMetadata('keywords') or {}) do present[k.localIdentifier]=true end
+                    for _,c in ipairs(e.corrections) do
+                        assert(not present[c.old.localIdentifier] and present[c.new.localIdentifier],'Correction verification failed; inspect audit before retrying')
+                    end
+                end
+                local marker=assert(io.open(auditPath..'.applied','wb'))
+                assert(marker:write(batch..'\n')); assert(marker:close())
+                summary=summary..'\nCorrection audit: '..auditPath
+            end
             local collectionOK,collectionErr=Tasks.pcall(function()
                 local photos={}
                 for _,e in ipairs(plan) do
