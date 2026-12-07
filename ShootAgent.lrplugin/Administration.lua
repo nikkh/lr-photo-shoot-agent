@@ -5,6 +5,7 @@ local Context=import 'LrFunctionContext'
 local Tasks=import 'LrTasks'
 local Paths=import 'LrPathUtils'
 local commands={
+    {title='Audit camera keyword retirement',value='AuditCameraRetirement.lua'},
     {title='Remove redundant legacy assignments',value='RemoveRedundantLegacy.lua'},
     {title='Audit legacy keyword usage',value='LegacyRationalisation.lua'},
     {title='Restore Previous Metadata',value='RestoreMetadata.lua'},
