@@ -141,7 +141,10 @@ local function validate(dir,catalog,resultDir)
             local o=assert(original[c.PhotoID],'Unknown resolution photo')
             assert(results[c.PhotoID] and o.Status=='EXPORTED' and c.PhotoUUID==o.PhotoUUID and c.BatchID==batch,'Resolution identity mismatch')
             assert(c.Evidence:match('%S') and #c.Evidence<=4096 and not c.Evidence:find('%z'),'Resolution evidence required')
-            assert(#c.ConfirmedKeyword<=512 and exported[c.ConfirmedKeyword] and c.ConfirmedKeyword:match('^~WHAT|') and not c.ConfirmedKeyword:match('|~[^|]+$') or #c.ConfirmedKeyword<=512 and exported[c.ConfirmedKeyword] and c.ConfirmedKeyword:match('^~ATTRIBUTE|') and not c.ConfirmedKeyword:match('|~[^|]+$'),'Invalid confirmation keyword')
+            local k=c.ConfirmedKeyword
+            assert(#k<=512 and exported[k] and not k:match('|~[^|]+$') and
+                (k:match('^~WHAT|') or k:match('^~ATTRIBUTE|') or
+                (c.ResolutionType=='Genre corrected' and k:match('^~PHOTOGRAPHY|~Genre|'))),'Invalid confirmation keyword')
             resolutionKeys[c.PhotoID]=resolutionKeys[c.PhotoID] or {}
             assert(not resolutionKeys[c.PhotoID][c.IssueKey],'Duplicate resolution')
             resolutionKeys[c.PhotoID][c.IssueKey]=true
@@ -310,7 +313,16 @@ local function validate(dir,catalog,resultDir)
         for path in pairs(additions[id] or {}) do finalKeywords[path]=true end
         for path in pairs(removals[id] or {}) do finalKeywords[path]=nil end
         for _,c in ipairs(resolutions[id] or {}) do assert(existingIssueKeys[c.IssueKey],'Cannot resolve newly raised issue') end
-        local autoResolved=issues.reconcile(reviewRecords,resolutions[id] or {},issueKeys[id] or {},finalKeywords,batch,os.date('%Y-%m-%d'))
+        local genreCorrections={}
+        for _,c in ipairs(corrections) do
+            if c.path:match('^~PHOTOGRAPHY|~Genre|') and c.replacement:match('^~PHOTOGRAPHY|~Genre|') then
+                genreCorrections[c.path]=c.replacement
+            end
+        end
+        -- A redundant legacy wildlife assignment may be removed by the same
+        -- explicit replacement mechanism as any other directly assigned genre.
+        -- Neither arbitrary legacy dimensions nor unapproved targets are permitted.
+        local autoResolved=issues.reconcile(reviewRecords,resolutions[id] or {},issueKeys[id] or {},finalKeywords,batch,os.date('%Y-%m-%d'),genreCorrections)
         local reviewSummary=issues.summary(reviewRecords)
         local oldLabel,pick,eligible=workflow(p)
         plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
