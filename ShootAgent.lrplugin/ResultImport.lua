@@ -81,8 +81,14 @@ local function validate(dir,catalog,resultDir)
         assignments[r.PhotoID][r.KeywordPath]=true
     end
     local results=set(csv(Paths.child(resultDir,'results.csv'),'SchemaVersion,BatchID,PhotoID,PhotoUUID,Title,Caption,Rating,ReviewCategories,ReviewReasons,ProposedKeywords'),'PhotoID')
+    local assessmentSnapshots
+    if manifest.AssessmentRubric then
+        assert(manifest.AssessmentRubric.Value==assessment.version,'Unsupported export assessment rubric')
+        assessmentSnapshots=set(csv(Paths.child(dir,'assessment-state.csv'),'PhotoID,'..table.concat(assessment.fields,',')),'PhotoID')
+    end
     local assessments={}
     local assessmentFile=Paths.child(resultDir,'result-assessments.csv')
+    if manifest.AssessmentRubric then assert(Files.exists(assessmentFile)=='file','AI assessment results required for this export') end
     if Files.exists(assessmentFile)=='file' then
         for _,r in ipairs(csv(assessmentFile,assessment.header)) do
             local o=assert(original[r.PhotoID],'Assessment photo not in original batch')
@@ -160,6 +166,9 @@ local function validate(dir,catalog,resultDir)
         assert(r.Caption=='' or o.Caption=='','Cannot replace caption: '..id)
         assert(r.Rating=='','Native rating proposals no longer supported; return blank Rating: '..id)
         local oldAssessment=assessment.read(p)
+        if assessmentSnapshots then
+            assert(assessmentSnapshots[id] and assessment.same(oldAssessment,assessmentSnapshots[id]),'AI assessment changed since export: '..id)
+        end
         assert((r.ReviewCategories=='')==(r.ReviewReasons==''),'Review categories/reasons mismatch')
         assert(r.ProposedKeywords=='' or r.ReviewReasons~='','Proposed keywords require review')
         local keys={}
