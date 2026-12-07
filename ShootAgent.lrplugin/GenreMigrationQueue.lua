@@ -1,3 +1,4 @@
+local layout=dofile(import('LrPathUtils').child(_PLUGIN.path,'CollectionLayout.lua'))
 local Tasks=import 'LrTasks'
 local App=import 'LrApplication'
 local Dialogs=import 'LrDialogs'
@@ -51,20 +52,12 @@ Tasks.startAsyncTask(function()
                     assert(ran and (result=='executed' or result==nil),'Queue write did not execute: '..label)
                 end
                 local name='Photo Shoot Agent - Genre Migration'
-                local function findSet()
-                    local found
-                    for _,s in ipairs(catalog:getChildCollectionSets()) do
-                        if s:getName()==name then
-                            assert(not found,'Duplicate genre migration collection set')
-                            found=s
-                        end
-                    end
-                    return found
-                end
+                local function findSet() return layout.group(catalog,name) end
                 if not findSet() then
                     write('Create genre migration collection set',function()
                         assert(not findSet(),'Collection set appeared; retry')
-                        assert(catalog:createCollectionSet(name,nil,false),'Cannot create migration collection set')
+                        local parent,title=layout.destination(catalog,name)
+                        assert(catalog:createCollectionSet(title,parent,false),'Cannot create migration collection set')
                     end)
                 end
                 -- SDK does not expose new collection information until commit.
