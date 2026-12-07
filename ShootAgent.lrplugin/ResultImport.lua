@@ -546,12 +546,13 @@ function M.run(apply)
                 end
                 local collections=dofile(Paths.child(_PLUGIN.path,'BatchCollections.lua'))
                 collections.ensure(catalog,{[batch]=photos},{[batch]=collections.timestamp(dir,batch)})
+                dofile(Paths.child(_PLUGIN.path,'RefreshGenreMembership.lua')).refresh(catalog,photos)
             end)
             if collectionOK then
-                Dialogs.message(label..' — results applied',summary..'\nBatch collection verified.','info')
+                Dialogs.message(label..' — results applied',summary..'\nBatch collection verified; existing migration queues refreshed.','info')
             else
                 Dialogs.message(label..' — results applied; collection failed',summary..
-                    '\nMetadata already applied. Do not reimport. Run Restore Batch Collections.\n'..tostring(collectionErr),'warning')
+                    '\nMetadata already applied. Do not reimport. Use Manage Collections to restore batch collections or refresh genre queues.\n'..tostring(collectionErr),'warning')
             end
             end)
         end)
