@@ -385,6 +385,37 @@ function M.run(mode)
                     'Only use after checking and manually correcting every issue in the Metadata panel. No keywords will be created or removed.'
             else error('Unknown review operation') end
             if Dialogs.confirm(label..' — '..mode..' review?',summary,'Confirm','Cancel')~='ok' then return end
+            local auditPath
+            if mode=='approve' or mode=='decline' then
+                local Files=import 'LrFileUtils'
+                local UUID=import 'LrUUID'
+                local prefs=import 'LrPrefs'.prefsForPlugin()
+                local root=prefs.batchRoot
+                if type(root)~='string' or Files.exists(root)~='directory' then
+                    local folder=Dialogs.runOpenPanel{title='Choose review audit destination',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false}
+                    if not folder then return end
+                    root=folder[1]
+                end
+                local existing=lookup(catalog,shared)
+                auditPath=Paths.child(root,'SharedReviewDecision-'..UUID.generateUUID()..'.csv')
+                local file=assert(io.open(auditPath,'wb'))
+                local function row(values)
+                    local out={}
+                    for i,v in ipairs(values) do out[i]='"'..tostring(v):gsub('"','""')..'"' end
+                    assert(file:write(table.concat(out,',')..'\r\n'))
+                end
+                row({'PhotoID','PhotoUUID','IssueKey','Decision','ProposedKeyword','PreviouslyAssigned','PriorLedger','Date'})
+                for _,r in ipairs(records) do
+                    assert(same(read(r.photo),r.original),'Review changed since confirmation')
+                    r.previouslyAssigned=existing and has(r.photo,existing) or false
+                    for _,issue in ipairs(r.issues) do
+                        if eligible(issue) and issue.proposed==shared then
+                            row({r.photo.localIdentifier,r.photo:getRawMetadata('uuid'),issue.key,mode,shared,r.previouslyAssigned,r.original.reviewIssueLedger,os.date('%Y-%m-%d %H:%M:%S')})
+                        end
+                    end
+                end
+                assert(file:close())
+            end
             -- Lightroom cannot expose a new keyword's attributes or localIdentifier
             -- until the write transaction that created it has committed.
             if mode=='approve' and not lookup(catalog,shared) then
@@ -412,6 +443,7 @@ function M.run(mode)
                 end
                 for _,r in ipairs(records) do
                     local p=r.photo
+                    if k then assert(has(p,k)==r.previouslyAssigned,'Keyword assignment changed since audit') end
                     if k and not has(p,k) then p:addKeyword(k) end
                     local decision=mode=='approve' and 'Approved' or mode=='decline' and 'Declined' or 'Resolved'
                     if mode=='resolve' then issues.resolveAll(r.issues,decision,os.date('%Y-%m-%d'))
@@ -437,6 +469,10 @@ function M.run(mode)
                 assert(now.classifiedBatch==r.original.classifiedBatch,'Batch marker changed')
                 assert(issues.read(r.photo)==issues.pack(r.issues),'Review decision history verification failed')
                 if keyword then assert(has(r.photo,keyword),'Keyword verification failed') end
+            end
+            if auditPath then
+                local marker=assert(io.open(auditPath..'.applied','wb'))
+                assert(marker:write('Verified shared decision\n')); assert(marker:close())
             end
             -- Verified success is silent.
         end)
