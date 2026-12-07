@@ -10,6 +10,9 @@ local Export=import 'LrExportSession'
 local UUID=import 'LrUUID'
 local Shell=import 'LrShell'
 local function quote(s) return "'"..s:gsub("'", "'\\''").."'" end
+local function hasGPS(gps)
+    return type(gps)=='table' and type(gps.latitude)=='number' and type(gps.longitude)=='number'
+end
 local function row(f,values)
     local out={}
     for i,v in ipairs(values) do out[i]='"'..tostring(v):gsub('"','""')..'"' end
@@ -31,7 +34,7 @@ Tasks.startAsyncTask(function()
                 if p:getRawMetadata('isVideo')==true then videos=videos+1
                 else
                     local gps=p:getRawMetadata('gps')
-                    if type(gps)=='table' and type(gps.latitude)=='number' and type(gps.longitude)=='number' then
+                    if hasGPS(gps) then
                         withGPS=withGPS+1
                     else
                         withoutGPS=withoutGPS+1
@@ -203,7 +206,7 @@ Tasks.startAsyncTask(function()
                 local lat,lon='',''
                 if type(gps)=='table' then lat=str(gps.latitude); lon=str(gps.longitude) end
                 if raw('isVideo')~=true then
-                    local nowMissing=lat=='' or lon==''
+                    local nowMissing=not hasGPS(gps)
                     assert(nowMissing==(missing[id]==true),'GPS availability changed during export; please export again')
                 end
                 local relative,status='','SKIPPED'
