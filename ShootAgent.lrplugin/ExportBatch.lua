@@ -101,6 +101,7 @@ Tasks.startAsyncTask(function()
             row(manifest,{'AssessmentRubric','pilot-2'})
             row(manifest,{'RequiredResultSchema','2'})
             row(manifest,{'ReviewIssueSchema','1'})
+            row(manifest,{'ReviewResolutionSchema','1'})
             row(manifest,{'ProcessingScope','Comprehensive classification and assessment'})
             row(manifest,{'LocationContextMode',locationMode})
             row(manifest,{'SharedLocalityForMissingGPS',sharedLocality})
@@ -145,7 +146,7 @@ Tasks.startAsyncTask(function()
             local reviewSnapshot=open('review-state.csv')
             row(reviewSnapshot,{'PhotoID','Ledger'})
             local reviewContext=open('review-context.csv')
-            row(reviewContext,{'PhotoID','IssueKey','Category','ProposedKeyword','IncorrectKeyword','Status'})
+            row(reviewContext,{'PhotoID','IssueKey','Category','ProposedKeyword','IncorrectKeyword','Status','Reason'})
             local assessment=dofile(Paths.child(_PLUGIN.path,'Assessment.lua'))
             local assessmentFile=open('assessment-state.csv')
             local assessmentHeader={'PhotoID'}
@@ -262,8 +263,8 @@ Tasks.startAsyncTask(function()
                 row(reviewSnapshot,{id,issues.read(p)})
                 if status=='EXPORTED' then
                     for _,issue in ipairs(issues.load(p,saved)) do
-                        if not issue.key:match('^legacy%-') then
-                            row(reviewContext,{id,issue.key,issue.category,issue.proposed,issue.incorrect,issue.status})
+                        if issue.status=='Open' or not issue.key:match('^legacy%-') then
+                            row(reviewContext,{id,issue.key,issue.category,issue.proposed,issue.incorrect,issue.status,issue.status=='Open' and issue.reason or ''})
                         end
                     end
                 end
