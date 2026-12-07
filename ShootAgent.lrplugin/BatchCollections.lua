@@ -1,3 +1,4 @@
+local layout=dofile(import('LrPathUtils').child(_PLUGIN.path,'CollectionLayout.lua'))
 local Tasks=import 'LrTasks'
 local App=import 'LrApplication'
 local Dialogs=import 'LrDialogs'
@@ -12,13 +13,7 @@ local function gate(catalog,title,fn)
     local result=catalog:withWriteAccessDo(title,function() fn(); ran=true end)
     assert(ran and (result=='executed' or result==nil),'Collection write did not execute')
 end
-local function findSet(catalog)
-    local found
-    for _,s in ipairs(catalog:getChildCollectionSets()) do
-        if s:getName()==setName then assert(not found,'Duplicate batch collection set'); found=s end
-    end
-    return found
-end
+local function findSet(catalog) return layout.group(catalog,setName) end
 local function manifestID(dir)
     if Files.exists(Paths.child(dir,'COMPLETE.txt'))~='file' then return nil end
     local f=io.open(Paths.child(dir,'manifest.csv'),'rb')
@@ -41,7 +36,7 @@ function M.ensure(catalog,groups,dates)
     local parent=findSet(catalog)
     if not parent then
         gate(catalog,'Create Shoot Agent batch collection set',function()
-            if not findSet(catalog) then assert(catalog:createCollectionSet(setName,nil,false)) end
+            if not findSet(catalog) then assert(catalog:createCollectionSet(select(2,layout.destination(catalog,setName)),layout.destination(catalog,setName),false)) end
         end)
         parent=assert(findSet(catalog),'Collection set missing after creation')
     end
