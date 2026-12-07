@@ -73,6 +73,8 @@ local function validate(dir,catalog,resultDir)
     local manifest=set(csv(Paths.child(dir,'manifest.csv'),'Key,Value'),'Key')
     assert(manifest.SchemaVersion.Value=='1','Unsupported batch schema')
     local batch=manifest.BatchID.Value
+    local enrichment=manifest.EnrichmentVersion and manifest.EnrichmentVersion.Value or ''
+    assert(enrichment=='' or enrichment=='enrichment-1','Unsupported enrichment version')
     local original=set(csv(Paths.child(dir,'metadata.csv'),'PhotoID,PhotoUUID,Filename,VirtualCopy,CaptureDate,Camera,Lens,FocalLength,Aperture,ShutterSpeed,ISO,FileType,Rating,Title,Caption,Latitude,Longitude,PreviewPath,Status'),'PhotoID')
     local snapshots
     local snapshotPath=Paths.child(dir,'classification-state.csv')
@@ -115,6 +117,7 @@ local function validate(dir,catalog,resultDir)
     if structured then
         for _,r in ipairs(csv(issueFile,issues.header)) do
             local o=assert(original[r.PhotoID],'Unknown review photo')
+            if r.ProposedKeyword~='' then assert(dofile(Paths.child(_PLUGIN.path,'EnrichmentPolicy.lua')).assignable(r.ProposedKeyword),'Retired or manually managed proposal') end
             assert(results[r.PhotoID] and o.Status=='EXPORTED' and r.PhotoUUID==o.PhotoUUID and r.BatchID==batch,'Review issue identity mismatch')
             assert(#r.IssueKey<=240 and r.IssueKey:match('^[%w][%w_.:%-]+$') and not r.IssueKey:match('^legacy%-'),'Invalid review issue key')
             assert(r.Category:match('%S') and #r.Category<=128 and not r.Category:find('[\r\n%z]'),'Invalid review category')
@@ -212,6 +215,7 @@ local function validate(dir,catalog,resultDir)
     for _,k in ipairs(catalog:getKeywords()) do walk(k,nil,nil) end
     local spec=dofile(Paths.child(_PLUGIN.path,'KeywordSpec.lua'))
     local genrePolicy=dofile(Paths.child(_PLUGIN.path,'GenrePolicy.lua'))
+    local policy=dofile(Paths.child(_PLUGIN.path,'EnrichmentPolicy.lua'))
     local approved={}
     for _,path in ipairs(spec.paths) do
         if not path:match('|~[^|]+$') and path:find('|',1,true) then approved[path]=true end
@@ -283,6 +287,7 @@ local function validate(dir,catalog,resultDir)
         for _,issue in ipairs(issues.load(p,saved)) do existingIssueKeys[issue.key]=true end
         local keys={}
         for path in pairs(additions[id] or {}) do
+            assert(policy.assignable(path),'Retired or manually managed keyword: '..path)
             local root=path:match('^([^|]+)|')
             assert(root=='~WHAT' or root=='~ATTRIBUTE' or root=='~PHOTOGRAPHY' or root=='~CONTEXT' or root=='~WHERE','Protected keyword path')
             assert(not path:match('|~[^|]+$'),'Organisational keyword not assignable')
@@ -297,6 +302,7 @@ local function validate(dir,catalog,resultDir)
             local root=path:match('^([^|]+)|')
             local replacementRoot=change.ReplacementPath:match('^([^|]+)|')
             assert(root=='~WHAT' or root=='~ATTRIBUTE' or root=='~PHOTOGRAPHY','Protected removal path')
+            assert(policy.assignable(change.ReplacementPath),'Retired or manually managed replacement')
             assert(root==replacementRoot,'Replacement must be in same classification dimension')
             assert(not path:match('|~[^|]+$') and not change.ReplacementPath:match('|~[^|]+$'),'Organisational keyword correction prohibited')
             if root=='~PHOTOGRAPHY' then
@@ -345,7 +351,7 @@ local function validate(dir,catalog,resultDir)
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
-    return plan,batch
+    return plan,batch,enrichment
 end
 function M.run(apply)
     Tasks.startAsyncTask(function()
@@ -376,7 +382,7 @@ function M.run(apply)
             assert(Files.exists(Paths.child(dir,'COMPLETE.txt'))=='file','Place the returned ZIP inside its original completed batch folder')
             local resultDir=archive and dofile(Paths.child(_PLUGIN.path,'ResultsArchive.lua')).stage(dir,archive,context) or dir
             local catalog=App.activeCatalog()
-            local plan,batch=validate(dir,catalog,resultDir)
+            local plan,batch,enrichment=validate(dir,catalog,resultDir)
             prefs.lastBatchFolder=dir
             local count,review,green,protected,reclassified,deferred,removed,assessed=0,0,0,0,0,0,0,0
             local textCount,newIssues,autoResolved=0,0,0
@@ -484,6 +490,7 @@ function M.run(apply)
                     issues.write(p,e.reviewRecords)
                     p:setPropertyForPlugin(_PLUGIN,'batchHistory',state.append(e.saved,batch))
                     p:setPropertyForPlugin(_PLUGIN,'classifiedBatch',batch)
+                    if enrichment~='' then p:setPropertyForPlugin(_PLUGIN,'aiEnrichmentVersion',enrichment) end
                     if e.eligible and e.oldLabel~='green' then p:setRawMetadata('colorNameForLabel','green') end
                 end
             end)
