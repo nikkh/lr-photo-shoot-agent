@@ -3,7 +3,8 @@ local App=import 'LrApplication'
 local Dialogs=import 'LrDialogs'
 local Paths=import 'LrPathUtils'
 local M={}
-local fields={'reviewStatus','reviewCategories','reviewReasons','proposedKeywords','classifiedBatch'}
+local issues=dofile(Paths.child(_PLUGIN.path,'ReviewIssues.lua'))
+local fields={'reviewStatus','reviewCategories','reviewReasons','proposedKeywords','classifiedBatch','reviewIssueLedger'}
 local function read(p)
     local r={}
     for _,k in ipairs(fields) do r[k]=p:getPropertyForPlugin(_PLUGIN,k) or '' end
@@ -104,6 +105,9 @@ function M.run(mode)
                 local r=read(p)
                 if r.reviewStatus=='Review required' then
                     if mode=='approve' or mode=='decline' then
+                        local open={}
+                        for _,issue in ipairs(issues.load(p,r)) do if issue.status=='Open' then open[#open+1]=issue end end
+                        assert(#open==1 and open[1].incorrect=='','Replacement or multiple issues require individual review; no changes made.')
                         local proposals=lines(r.proposedKeywords)
                         local categories=lines(r.reviewCategories)
                         local reasons=lines(r.reviewReasons)
@@ -112,7 +116,7 @@ function M.run(mode)
                         assert(not shared or shared==proposals[1],'Select photographs sharing one proposed keyword')
                         shared=proposals[1]
                     end
-                    records[#records+1]={photo=p,original=r}
+                    records[#records+1]={photo=p,original=r,issues=issues.load(p,r)}
                 end
             end
             if #records==0 then Dialogs.message(label,'No selected photos require review.','info'); return end
@@ -162,10 +166,8 @@ function M.run(mode)
                 for _,r in ipairs(records) do
                     local p=r.photo
                     if k and not has(p,k) then p:addKeyword(k) end
-                    p:setPropertyForPlugin(_PLUGIN,'reviewCategories','')
-                    p:setPropertyForPlugin(_PLUGIN,'reviewReasons','')
-                    p:setPropertyForPlugin(_PLUGIN,'proposedKeywords','')
-                    p:setPropertyForPlugin(_PLUGIN,'reviewStatus','Complete')
+                    local decision=mode=='approve' and 'Approved' or mode=='decline' and 'Declined' or 'Resolved'
+                    issues.write(p,issues.resolveAll(r.issues,decision,os.date('%Y-%m-%d')))
                 end
             end)
             local keyword
@@ -174,6 +176,7 @@ function M.run(mode)
                 local now=read(r.photo)
                 assert(now.reviewStatus=='Complete' and now.reviewCategories=='' and now.reviewReasons=='' and now.proposedKeywords=='' and
                     now.classifiedBatch==r.original.classifiedBatch,'Review verification failed')
+                assert(issues.read(r.photo)==issues.pack(r.issues),'Review decision history verification failed')
                 if keyword then assert(has(r.photo,keyword),'Keyword verification failed') end
             end
             Dialogs.message(label..' — review resolved','Verified '..#records..' photographs.','info')
