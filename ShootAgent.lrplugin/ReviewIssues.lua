@@ -63,7 +63,7 @@ function M.merge(records,incoming,batch)
         if old then
             assert(old.category==r.category and old.proposed==r.proposed and old.incorrect==r.incorrect,'Review issue key reused for a different issue')
             if old.status=='Open' or old.status=='Auto resolved' then
-                old.status='Open'; old.decisionDate=''; old.resolutionEvidence=''
+                old.status='Open'; old.decisionDate=''
                 old.reason=r.reason
                 old.lastBatch=batch
             else suppressed=suppressed+1 end
