@@ -27,7 +27,7 @@ local defs={
     },
     Health={
         {'Missing Genre',desc(rule('keywords','noneOf','GENRE'))},
-        {'Awaiting AI Enrichment',desc(rule(prefix..'aiEnrichmentVersion','empty',''),rule('fileFormat','!=','VIDEO'),rule('pick','!=',-1))},
+        {'Awaiting AI Enrichment',desc({combine='union',rule(prefix..'aiEnrichmentVersion','empty',''),rule(prefix..'aiEnrichmentVersion','noneOf','enrichment-1')},rule('fileFormat','!=','VIDEO'),rule('pick','!=',-1))},
         {'Missing Subject',desc(rule('keywords','noneOf','~WHAT'))},
         {'Missing Location',desc(rule('keywords','noneOf','~WHERE'))},
         {'Without Keywords',desc(rule('keywords','empty',''))},
