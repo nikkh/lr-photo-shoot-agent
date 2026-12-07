@@ -130,6 +130,25 @@ local function validate(dir,catalog,resultDir)
             incomingIssues[r.PhotoID][#incomingIssues[r.PhotoID]+1]=i
         end
     end
+    local resolutions,resolutionKeys={},{}
+    local resolutionFile=Paths.child(resultDir,'result-review-resolutions.csv')
+    if manifest.ReviewResolutionSchema then
+        assert(manifest.ReviewResolutionSchema.Value=='1' and Files.exists(resolutionFile)=='file','Review resolution CSV required')
+    end
+    if Files.exists(resolutionFile)=='file' then
+        assert(manifest.ReviewResolutionSchema,'Fresh reconciliation export required')
+        for _,c in ipairs(csv(resolutionFile,issues.resolutionHeader)) do
+            local o=assert(original[c.PhotoID],'Unknown resolution photo')
+            assert(results[c.PhotoID] and o.Status=='EXPORTED' and c.PhotoUUID==o.PhotoUUID and c.BatchID==batch,'Resolution identity mismatch')
+            assert(c.Evidence:match('%S') and #c.Evidence<=4096 and not c.Evidence:find('%z'),'Resolution evidence required')
+            assert(#c.ConfirmedKeyword<=512 and exported[c.ConfirmedKeyword] and c.ConfirmedKeyword:match('^~WHAT|') and not c.ConfirmedKeyword:match('|~[^|]+$') or #c.ConfirmedKeyword<=512 and exported[c.ConfirmedKeyword] and c.ConfirmedKeyword:match('^~ATTRIBUTE|') and not c.ConfirmedKeyword:match('|~[^|]+$'),'Invalid confirmation keyword')
+            resolutionKeys[c.PhotoID]=resolutionKeys[c.PhotoID] or {}
+            assert(not resolutionKeys[c.PhotoID][c.IssueKey],'Duplicate resolution')
+            resolutionKeys[c.PhotoID][c.IssueKey]=true
+            resolutions[c.PhotoID]=resolutions[c.PhotoID] or {}
+            resolutions[c.PhotoID][#resolutions[c.PhotoID]+1]=c
+        end
+    end
     local reviewSnapshots
     if manifest.ReviewIssueSchema then
         reviewSnapshots=set(csv(Paths.child(dir,'review-state.csv'),'PhotoID,Ledger'),'PhotoID')
@@ -253,7 +272,8 @@ local function validate(dir,catalog,resultDir)
             incoming={issues.legacy('legacy-incoming:'..batch,r.ReviewCategories,r.ReviewReasons,r.ProposedKeywords,batch)}
         end
         local reviewRecords,addedIssues,suppressedIssues=issues.merge(issues.load(p,saved),incoming,batch)
-        local reviewSummary=issues.summary(reviewRecords)
+        local existingIssueKeys={}
+        for _,issue in ipairs(issues.load(p,saved)) do existingIssueKeys[issue.key]=true end
         local keys={}
         for path in pairs(additions[id] or {}) do
             local root=path:match('^([^|]+)|')
@@ -285,8 +305,15 @@ local function validate(dir,catalog,resultDir)
             corrections[#corrections+1]={old=exact[path],new=exact[change.ReplacementPath],path=path,replacement=change.ReplacementPath,reason=change.Reason}
         end
         table.sort(corrections,function(a,b) return a.path<b.path end)
+        local finalKeywords={}
+        for path in pairs(current) do finalKeywords[path]=true end
+        for path in pairs(additions[id] or {}) do finalKeywords[path]=true end
+        for path in pairs(removals[id] or {}) do finalKeywords[path]=nil end
+        for _,c in ipairs(resolutions[id] or {}) do assert(existingIssueKeys[c.IssueKey],'Cannot resolve newly raised issue') end
+        local autoResolved=issues.reconcile(reviewRecords,resolutions[id] or {},issueKeys[id] or {},finalKeywords,batch,os.date('%Y-%m-%d'))
+        local reviewSummary=issues.summary(reviewRecords)
         local oldLabel,pick,eligible=workflow(p)
-        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues}
+        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
@@ -324,7 +351,7 @@ function M.run(apply)
             local plan,batch=validate(dir,catalog,resultDir)
             prefs.lastBatchFolder=dir
             local count,review,green,protected,reclassified,deferred,removed,assessed=0,0,0,0,0,0,0,0
-            local textCount,newIssues=0,0
+            local textCount,newIssues,autoResolved=0,0,0
             for _,e in ipairs(plan) do
                 for _ in pairs(e.textCorrections) do textCount=textCount+1 end
                 removed=removed+#e.corrections
@@ -334,6 +361,7 @@ function M.run(apply)
                     -- Previously decided issues are retained individually.
                 end
                 newIssues=newIssues+e.addedIssues
+                autoResolved=autoResolved+e.autoResolved
                 deferred=deferred+e.suppressedIssues
                 if not e.eligible then protected=protected+1
                 elseif e.oldLabel~='green' then green=green+1 end
@@ -341,6 +369,7 @@ function M.run(apply)
             for _,e in ipairs(plan) do count=count+#e.keys; if e.reviewSummary.open>0 then review=review+1 end end
             local summary=#plan..' photographs (comprehensive classification); '..count..' keyword additions; '..review..' requiring review.\n'..green..' to label Green; '..protected..' red/rejected labels protected.'
             summary=summary..'\n'..reclassified..' previously classified. '..newIssues..' new review issues; '..deferred..' previously decided issues not reopened.'
+            summary=summary..'\n'..autoResolved..' obsolete issues automatically resolved with evidence.'
             summary=summary..'\n'..removed..' explicit keyword corrections.'
             summary=summary..'\n'..assessed..' independent AI assessments; native stars unchanged.'
             summary=summary..'\n'..textCount..' explicit title/caption corrections.'
@@ -452,6 +481,22 @@ function M.run(apply)
             local collectionOK,collectionErr=Tasks.pcall(function()
                 for _,e in ipairs(plan) do
                     assert(issues.read(e.photo)==issues.pack(e.reviewRecords),'Review ledger verification failed')
+                    if #e.resolutions>0 then
+                        local present={}
+                        for _,k in ipairs(e.photo:getRawMetadata('keywords') or {}) do
+                            local function pathOf(keyword)
+                                local parent=keyword:getParent()
+                                return parent and pathOf(parent)..'|'..keyword:getName() or keyword:getName()
+                            end
+                            present[pathOf(k)]=true
+                        end
+                        for _,c in ipairs(e.resolutions) do
+                            assert(present[c.ConfirmedKeyword],'Resolution keyword verification failed')
+                            for _,r in ipairs(e.reviewRecords) do
+                                if r.key==c.IssueKey and r.incorrect~='' then assert(not present[r.incorrect],'Incorrect keyword still assigned after resolution') end
+                            end
+                        end
+                    end
                     for _,k in ipairs({'reviewStatus','reviewCategories','reviewReasons','proposedKeywords'}) do
                         assert(str(e.photo:getPropertyForPlugin(_PLUGIN,k))==e.reviewSummary[k],'Review summary verification failed: '..k)
                     end
