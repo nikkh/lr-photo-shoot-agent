@@ -35,19 +35,26 @@ local function dependencies(catalog)
             if c:isSmartCollection() then
                 local d=c:getSearchDescription()
                 assert(type(d)=='table','Unable to inspect Smart Collection: '..c:getName())
-                -- Keyword rules can use broad matching or negative tests.
-                -- Block all mappings for a keyword rule unless it can be
-                -- established that it does not involve the legacy term.
+                -- Inspect actual keyword search operands. Broad text or
+                -- unknown rules still need explicit human dependency review.
                 local function checkRules(v,depth)
                     assert(depth<40,'Unexpected rule nesting')
                     if type(v)~='table' then return end
                     if type(v.criteria)=='string' then
                         local criterion=v.criteria:lower()
                         if criterion:find('keyword',1,true) or criterion=='all' or criterion=='text' then
-                            for i,m in ipairs(mappings) do
-                                -- Broad search tokens, negative tests and
-                                -- hierarchy queries are not safely analyzable.
-                                blocked[i]=c:getName()
+                            local value=v.value
+                            if type(value)~='string' or not value:match('%S') then
+                                for i in ipairs(mappings) do blocked[i]=c:getName()..' (broad keyword rule)' end
+                            else
+                                local operand=value:lower()
+                                for i,m in ipairs(mappings) do
+                                    local source=m[1]:lower()
+                                    -- Match partial terms as well as complete paths.
+                                    for token in operand:gmatch('[%w~%-]+') do
+                                        if source:find(token,1,true) then blocked[i]=c:getName()..' (matching search term)' end
+                                    end
+                                end
                             end
                         end
                     end
