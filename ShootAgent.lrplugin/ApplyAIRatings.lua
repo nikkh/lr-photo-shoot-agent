@@ -12,7 +12,7 @@ local function row(f,values)
     assert(f:write(table.concat(out,',')..'\r\n'))
 end
 local function valid(a)
-    if a.aiRubric~=assessment.version or a.aiAssessmentBatch=='' or a.aiAssessmentDate=='' then return nil end
+    if not assessment.supports(a.aiRubric) or a.aiAssessmentBatch=='' or a.aiAssessmentDate=='' then return nil end
     local ok,v=Tasks.pcall(function()
         return assessment.parse{RubricVersion=a.aiRubric,BatchID=a.aiAssessmentBatch,
             Composition=a.aiComposition,Focus=a.aiFocus,Exposure=a.aiExposure,
