@@ -211,9 +211,13 @@ local function validate(dir,catalog,resultDir)
     end
     for _,k in ipairs(catalog:getKeywords()) do walk(k,nil,nil) end
     local spec=dofile(Paths.child(_PLUGIN.path,'KeywordSpec.lua'))
+    local genrePolicy=dofile(Paths.child(_PLUGIN.path,'GenrePolicy.lua'))
     local approved={}
     for _,path in ipairs(spec.paths) do
         if not path:match('|~[^|]+$') and path:find('|',1,true) then approved[path]=true end
+    end
+    for path in pairs(exported) do
+        if exact[path] and genrePolicy.allowed(path) then approved[path]=true end
     end
     local photos={}
     for _,p in ipairs(catalog:getAllPhotos()) do photos[tostring(p.localIdentifier)]=p end
