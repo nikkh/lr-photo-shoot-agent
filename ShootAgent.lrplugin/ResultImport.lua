@@ -149,18 +149,22 @@ local function validate(dir,catalog,resultDir)
     end
     for id,r in pairs(results) do
         local o=assert(original[id],'Photo not in batch: '..id)
-        assert(o.Status=='EXPORTED' and r.SchemaVersion=='1' and r.BatchID==batch and r.PhotoUUID==o.PhotoUUID,'Result identity mismatch: '..id)
+        assert(o.Status=='EXPORTED' and r.BatchID==batch and r.PhotoUUID==o.PhotoUUID,'Result identity mismatch: '..id)
+        -- Schema 2 is an explicit assertion that the complete classification
+        -- workflow was performed, even when no metadata changes are necessary.
+        -- Do not accept ambiguous assessment-era schema 1 results as complete.
+        if manifest.AssessmentRubric or next(assessments) then
+            assert(r.SchemaVersion=='2','Comprehensive classification results required (schema 2); calibration-only or older results must be regenerated: '..id)
+        else
+            assert(r.SchemaVersion=='1' or r.SchemaVersion=='2','Unsupported result schema: '..id)
+        end
         local p=assert(photos[id],'Photo missing: '..id)
         assert(p:getRawMetadata('uuid')==o.PhotoUUID,'Live UUID mismatch: '..id)
         assert(str(p:getFormattedMetadata('title'))==o.Title and str(p:getFormattedMetadata('caption'))==o.Caption and str(p:getRawMetadata('rating'))==o.Rating,'Title/caption/rating changed: '..id)
-        local assessmentOnly=assessments[id]~=nil and not next(additions[id] or {}) and not next(removals[id] or {})
-            and r.Title=='' and r.Caption=='' and r.Rating=='' and r.ReviewCategories=='' and r.ReviewReasons=='' and r.ProposedKeywords==''
-        if not assessmentOnly then
-            local gps=p:getRawMetadata('gps')
-            local lat,lon
-            if type(gps)=='table' then lat,lon=gps.latitude,gps.longitude end
-            assert(sameCoordinate(lat,o.Latitude) and sameCoordinate(lon,o.Longitude),'GPS changed: '..id)
-        end
+        local gps=p:getRawMetadata('gps')
+        local lat,lon
+        if type(gps)=='table' then lat,lon=gps.latitude,gps.longitude end
+        assert(sameCoordinate(lat,o.Latitude) and sameCoordinate(lon,o.Longitude),'GPS changed: '..id)
         local current={}
         for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
             local path=byId[k.localIdentifier]
@@ -265,7 +269,7 @@ function M.run(apply)
                 elseif e.oldLabel~='green' then green=green+1 end
             end
             for _,e in ipairs(plan) do count=count+#e.keys; if (e.previously and e.saved.reviewStatus=='Review required') or (not e.previously and e.result.ReviewReasons~='') then review=review+1 end end
-            local summary=#plan..' photographs; '..count..' keyword additions; '..review..' requiring review.\n'..green..' to label Green; '..protected..' red/rejected labels protected.'
+            local summary=#plan..' photographs (comprehensive classification); '..count..' keyword additions; '..review..' requiring review.\n'..green..' to label Green; '..protected..' red/rejected labels protected.'
             summary=summary..'\n'..reclassified..' previously classified; existing review decisions retained. '..deferred..' new review proposals on those photos not applied.'
             summary=summary..'\n'..removed..' explicit keyword corrections.'
             summary=summary..'\n'..assessed..' independent AI assessments; native stars unchanged.'
