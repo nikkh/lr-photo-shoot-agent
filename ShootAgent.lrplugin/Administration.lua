@@ -9,6 +9,7 @@ local commands={
     {title='Export metadata audit',value='Audit.lua'},
     {title='Export Smart Collection audit',value='SmartCollectionAudit.lua'},
     {title='Configure Workflow Smart Collections',value='ConfigureWorkflow.lua'},
+    {title='Configure AI Rating Smart Collections',value='ConfigureAIRatings.lua'},
     {title='Validate keyword architecture',value='ValidateKeywords.lua'},
     {title='Preview keyword migration',value='PreviewMigration.lua'},
     {title='Create missing keywords',value='CreateKeywords.lua'},
