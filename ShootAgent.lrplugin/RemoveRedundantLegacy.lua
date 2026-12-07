@@ -6,6 +6,7 @@ local Files=import 'LrFileUtils'
 local Context=import 'LrFunctionContext'
 local Progress=import 'LrProgressScope'
 local prefs=import 'LrPrefs'.prefsForPlugin()
+local guard=dofile(Paths.child(_PLUGIN.path,'MigrationGuard.lua'))
 local recovery=dofile(Paths.child(_PLUGIN.path,'RecoveryJournal.lua'))
 local mappings={
     {'~PHOTOGRAPHY|~Genre|light painting','~PHOTOGRAPHY|~Technique|Light painting'},
@@ -109,6 +110,7 @@ local function build(catalog,progress)
 end
 Tasks.startAsyncTask(function()
     local ok,err=Tasks.pcall(function()
+        guard.run('Remove redundant legacy assignments',function()
         Context.callWithContext('Remove redundant legacy assignments',function(context)
             local catalog=App.activeCatalog()
             local progress=Progress{title='Checking legacy assignments and collection dependencies',functionContext=context}
@@ -129,9 +131,12 @@ Tasks.startAsyncTask(function()
                 if not chosen then return end
                 root=chosen[1]
             end
+            progress=Progress{title='Preparing recovery journal',functionContext=context}
+            progress:setCancelable(false)
             local targets={}
             for _,e in ipairs(plan) do targets[#targets+1]=e.photo end
             local journal=recovery.prepare(root,targets,'Remove redundant legacy assignments')
+            progress:setCaption('Revalidating and removing assignments')
             local ran=false
             local result=catalog:withWriteAccessDo('Remove redundant legacy assignments',function()
                 recovery.verifyBefore(journal)
@@ -145,18 +150,26 @@ Tasks.startAsyncTask(function()
                         assert(r.mapping==o.mapping and r.src.localIdentifier==o.src.localIdentifier and r.dst.localIdentifier==o.dst.localIdentifier,'Mapping changed')
                     end
                 end
-                for _,e in ipairs(fresh) do for _,r in ipairs(e.remove) do e.photo:removeKeyword(r.src) end end
+                for i,e in ipairs(fresh) do
+                    for _,r in ipairs(e.remove) do e.photo:removeKeyword(r.src) end
+                    if i%50==0 then progress:setPortionComplete(i,#fresh); Tasks.yield() end
+                end
                 ran=true
             end)
             assert(ran and (result=='executed' or result==nil),'Removal did not execute')
-            for _,e in ipairs(plan) do
+            progress:setCaption('Verifying metadata')
+            progress:setPortionComplete(0,#plan)
+            for i,e in ipairs(plan) do
                 local expected={}
                 for k,v in pairs(e.before) do expected[k]=v end
                 for _,r in ipairs(e.remove) do expected['keyword:'..mappings[r.mapping][1]]=nil end
                 assert(recovery.same(recovery.capture(e.photo),expected),'Removal verification failed; retain journal and inspect catalogue')
             end
+            progress:setCaption('Finalizing recovery journal')
             recovery.finish(journal)
+            progress:done()
             Dialogs.message('Legacy keyword removal verified',total..' assignments removed. Recovery journal:\n'..journal.path,'info')
+        end)
         end)
     end)
     if not ok then Dialogs.message('Legacy keyword removal failed',tostring(err),'critical') end
