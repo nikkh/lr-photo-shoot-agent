@@ -99,6 +99,7 @@ Tasks.startAsyncTask(function()
             row(manifest,{'Key','Value'})
             for _,r in ipairs({{'SchemaVersion','1'},{'PluginVersion',version},{'BatchID',batch},{'SelectedCount',#photos},{'PreviewMaxEdge',1600},{'Mode','auto'}}) do row(manifest,r) end
             row(manifest,{'AssessmentRubric','pilot-2'})
+            row(manifest,{'EnrichmentVersion','enrichment-1'})
             row(manifest,{'RequiredResultSchema','2'})
             row(manifest,{'ReviewIssueSchema','1'})
             row(manifest,{'ReviewResolutionSchema','1'})
