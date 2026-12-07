@@ -7,6 +7,7 @@ local Paths=import 'LrPathUtils'
 local commands={
     {title='Validate classification results (without applying)',value='ValidateResults.lua'},
     {title='Export metadata audit',value='Audit.lua'},
+    {title='Export Smart Collection audit',value='SmartCollectionAudit.lua'},
     {title='Validate keyword architecture',value='ValidateKeywords.lua'},
     {title='Preview keyword migration',value='PreviewMigration.lua'},
     {title='Create missing keywords',value='CreateKeywords.lua'},
