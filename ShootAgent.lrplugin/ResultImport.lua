@@ -301,7 +301,12 @@ local function validate(dir,catalog,resultDir)
             assert(not path:match('|~[^|]+$') and not change.ReplacementPath:match('|~[^|]+$'),'Organisational keyword correction prohibited')
             if root=='~PHOTOGRAPHY' then
                 assert(path:match('^~PHOTOGRAPHY|~Genre|') or path:match('^~PHOTOGRAPHY|~Environment|'),'Only genre/environment corrections supported')
-                assert(change.ReplacementPath:match('^~PHOTOGRAPHY|~Genre|') and path:match('^~PHOTOGRAPHY|~Genre|') or change.ReplacementPath:match('^~PHOTOGRAPHY|~Environment|') and path:match('^~PHOTOGRAPHY|~Environment|'),'Replacement must be in same photographic category')
+                local legacyCrossDimension={
+                    ['~PHOTOGRAPHY|~Genre|macro photography']='~PHOTOGRAPHY|~Technique|Macro',
+                    ['~PHOTOGRAPHY|~Genre|urban photography']='~PHOTOGRAPHY|~Environment|Urban',
+                    ['~PHOTOGRAPHY|~Genre|rural photography']='~PHOTOGRAPHY|~Environment|Rural',
+                }
+                assert(change.ReplacementPath:match('^~PHOTOGRAPHY|~Genre|') and path:match('^~PHOTOGRAPHY|~Genre|') or change.ReplacementPath:match('^~PHOTOGRAPHY|~Environment|') and path:match('^~PHOTOGRAPHY|~Environment|') or legacyCrossDimension[path]==change.ReplacementPath,'Replacement must be in same photographic category or an explicitly supported legacy migration')
                 assert(approved[change.ReplacementPath],'Unapproved replacement')
             end
             assert(current[path] and exported[path] and exact[path],'Removal must be an existing direct assignment: '..path)
