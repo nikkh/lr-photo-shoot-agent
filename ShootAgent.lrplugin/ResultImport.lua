@@ -139,7 +139,7 @@ local function validate(dir,catalog,resultDir)
             assert(c.CorrectionType=='Factual error' or c.CorrectionType=='Placeholder','Unsupported text correction type')
             if c.CorrectionType=='Placeholder' then
                 local normalized=c.OriginalText:match('^%s*(.-)%s*$'):lower()
-                assert(normalized=='default' or normalized=='olympus digital camera','Unrecognised placeholder; preserve or request review')
+                assert(normalized=='default' or normalized=='olympus digital camera' or normalized==c.Field:lower(),'Unrecognised placeholder; preserve or request review')
             end
             assert(r[c.Field]=='','Cannot populate and correct same field')
             textCorrections[c.PhotoID]=textCorrections[c.PhotoID] or {}
