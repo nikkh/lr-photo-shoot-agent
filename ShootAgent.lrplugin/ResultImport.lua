@@ -436,7 +436,12 @@ function M.run(apply)
                 end
                 assert(audit:close())
             end
+            local recovery=dofile(Paths.child(_PLUGIN.path,'RecoveryJournal.lua'))
+            local targets={}
+            for _,e in ipairs(plan) do targets[#targets+1]=e.photo end
+            local journal=recovery.prepare(dir,targets,'Classification '..batch)
             local result=catalog:withWriteAccessDo('Apply Shoot Agent results',function()
+                recovery.verifyBefore(journal)
                 local fresh,b=validate(dir,catalog,resultDir)
                 assert(b==batch and #fresh==#plan,'Batch changed')
                 -- Reject changes to the result proposals after confirmation.
@@ -528,6 +533,7 @@ function M.run(apply)
                         for k,v in pairs(e.assessment) do assert(stored[k]==v,'AI assessment verification failed: '..k) end
                     end
                 end
+                recovery.finish(journal)
                 local photos={}
                 for _,e in ipairs(plan) do
                     assert(e.photo:getPropertyForPlugin(_PLUGIN,'classifiedBatch')==batch,'Imported batch marker missing')
