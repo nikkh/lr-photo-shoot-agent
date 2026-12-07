@@ -83,7 +83,7 @@ local function validate(dir,catalog,resultDir)
     local results=set(csv(Paths.child(resultDir,'results.csv'),'SchemaVersion,BatchID,PhotoID,PhotoUUID,Title,Caption,Rating,ReviewCategories,ReviewReasons,ProposedKeywords'),'PhotoID')
     local assessmentSnapshots
     if manifest.AssessmentRubric then
-        assert(manifest.AssessmentRubric.Value==assessment.version,'Unsupported export assessment rubric')
+        assert(assessment.supports(manifest.AssessmentRubric.Value),'Unsupported export assessment rubric')
         assessmentSnapshots=set(csv(Paths.child(dir,'assessment-state.csv'),'PhotoID,'..table.concat(assessment.fields,',')),'PhotoID')
     end
     local assessments={}
@@ -94,6 +94,8 @@ local function validate(dir,catalog,resultDir)
             local o=assert(original[r.PhotoID],'Assessment photo not in original batch')
             assert(results[r.PhotoID] and o.Status=='EXPORTED' and r.PhotoUUID==o.PhotoUUID and r.BatchID==batch,'Assessment identity mismatch')
             assert(not assessments[r.PhotoID],'Duplicate assessment')
+            local expected=manifest.AssessmentRubric and manifest.AssessmentRubric.Value or 'pilot-1'
+            assert(r.RubricVersion==expected or (expected=='pilot-1' and r.RubricVersion=='pilot-2'),'Assessment rubric mismatch')
             assessments[r.PhotoID]=assessment.parse(r)
         end
         for id in pairs(results) do assert(assessments[id],'Missing AI assessment: '..id) end
