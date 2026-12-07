@@ -68,6 +68,39 @@ local function writeGate(catalog,title,fn)
     local result=catalog:withWriteAccessDo(title,function() fn(); ran=true end)
     assert(ran and (result=='executed' or result==nil),'Write gate did not execute')
 end
+local function textOf(p)
+    return {title=p:getFormattedMetadata('title') or '',caption=p:getFormattedMetadata('caption') or ''}
+end
+local function cleanup(catalog,label)
+    local plan,count={},0
+    for _,p in ipairs(catalog:getTargetPhotos()) do
+        local original=read(p)
+        local text=textOf(p)
+        local records=issues.load(p,original)
+        local n=issues.closePlaceholders(records,text,os.date('%Y-%m-%d'))
+        if n>0 then
+            plan[#plan+1]={p=p,original=original,text=text,records=records}
+            count=count+n
+        end
+    end
+    if count==0 then Dialogs.message(label,'No safely identifiable obsolete placeholder reviews in the selection.','info'); return end
+    if Dialogs.confirm(label..' — close obsolete reviews?',count..' obsolete placeholder warnings on '..#plan..' photographs. Current titles and captions will not change. Other issues remain open.','Close issues','Cancel')~='ok' then return end
+    writeGate(catalog,'Close obsolete placeholder reviews',function()
+        for _,e in ipairs(plan) do
+            local t=textOf(e.p)
+            assert(same(read(e.p),e.original) and t.title==e.text.title and t.caption==e.text.caption,'Metadata or review changed; retry')
+        end
+        for _,e in ipairs(plan) do issues.write(e.p,e.records) end
+    end)
+    for _,e in ipairs(plan) do
+        assert(issues.read(e.p)==issues.pack(e.records),'Review cleanup verification failed')
+        local expected=issues.summary(e.records)
+        for _,k in ipairs({'reviewStatus','reviewCategories','reviewReasons','proposedKeywords'}) do
+            assert((e.p:getPropertyForPlugin(_PLUGIN,k) or '')==expected[k],'Review summary verification failed')
+        end
+    end
+    Dialogs.message(label,'Closed '..count..' obsolete placeholder reviews. Existing descriptive metadata unchanged.','info')
+end
 local function individual(catalog,label)
     local selected=catalog:getTargetPhotos()
     assert(#selected==1,'Select exactly one photograph for individual review')
@@ -85,7 +118,7 @@ local function individual(catalog,label)
     local Views=import 'LrView'
     local Binding=import 'LrBinding'
     local Context=import 'LrFunctionContext'
-    local chosen,decision
+    local chosen,decision,textField,textOriginal,textReplacement
     Context.callWithContext('Choose review issue',function(context)
         local props=Binding.makePropertyTable(context)
         local f=Views.osFactory()
@@ -124,6 +157,11 @@ local function individual(catalog,label)
         end
         actions[#actions+1]={title='Decline this issue / proposal',value='Declined'}
         actions[#actions+1]={title='Mark this issue manually resolved',value='Resolved'}
+        local candidateField=issues.placeholderField(chosen)
+        if candidateField then
+            actions[#actions+1]={title='Replace '..candidateField..' with my wording',value='EditText'}
+            actions[#actions+1]={title='Retain existing '..candidateField,value='Declined'}
+        end
         props.decision='Resolved'
         local result=Dialogs.presentModalDialog{
             title=label..' — choose decision',
@@ -137,6 +175,26 @@ local function individual(catalog,label)
         if result=='ok' then decision=props.decision end
     end)
     if not decision then return end
+    if decision=='EditText' then
+        textField=assert(issues.placeholderField(chosen))
+        textOriginal=textOf(p)[textField]
+        Context.callWithContext('Edit descriptive metadata',function(context)
+            local props=Binding.makePropertyTable(context)
+            local f=Views.osFactory()
+            props.replacement=textOriginal
+            local result=Dialogs.presentModalDialog{
+                title=label..' — replace '..textField,
+                contents=f:column{
+                    bind_to_object=props,spacing=f:control_spacing(),
+                    f:static_text{title='Current '..textField..': '..textOriginal,width_in_chars=65,height_in_lines=4},
+                    f:edit_field{value=Views.bind('replacement'),width_in_chars=65,height_in_lines=6},
+                },actionVerb='Replace',
+            }
+            if result=='ok' then textReplacement=props.replacement end
+        end)
+        if not textReplacement then return end
+        assert(issues.isRealText(textField,textReplacement) and textReplacement~=textOriginal and #textReplacement<=(textField=='title' and 512 or 4096) and not textReplacement:find('%z'),'Enter valid replacement text')
+    end
     assert(same(read(p),original),'Review changed during selection')
     local old,new,oldId,newId
     local create=false
@@ -159,6 +217,8 @@ local function individual(catalog,label)
             assert(oldAssigned,'Incorrect keyword is not directly assigned; review manually')
             summary=summary..'\nRemove assignment: '..chosen.incorrect
         end
+    elseif decision=='EditText' then
+        summary=summary..'\n\nCurrent '..textField..': '..textOriginal..'\nReplacement: '..textReplacement
     else
         summary=summary..'\n\nNo keywords or descriptive metadata will change.'
     end
@@ -174,6 +234,7 @@ local function individual(catalog,label)
     end
     local function verify()
         assert(same(read(p),original),'Review changed since confirmation')
+        if textField then assert(textOf(p)[textField]==textOriginal,'Text changed since confirmation') end
         if decision=='Approved' then
             local current=lookup(catalog,chosen.proposed)
             if newId then assert(current and current.localIdentifier==newId and has(p,current)==newAssigned,'Proposed keyword changed since confirmation')
@@ -192,8 +253,8 @@ local function individual(catalog,label)
         for i,v in ipairs(values) do out[i]='"'..tostring(v):gsub('"','""')..'"' end
         assert(file:write(table.concat(out,',')..'\r\n'))
     end
-    row({'PhotoID','PhotoUUID','IssueKey','Decision','Category','Reason','ProposedKeyword','IncorrectKeyword','ProposedPreviouslyAssigned','IncorrectPreviouslyAssigned','CreateKeyword','PriorLedger','Date'})
-    row({p.localIdentifier,p:getRawMetadata('uuid'),chosen.key,decision,chosen.category,chosen.reason,chosen.proposed,chosen.incorrect,newAssigned,oldAssigned,create,original.reviewIssueLedger,os.date('%Y-%m-%d %H:%M:%S')})
+    row({'PhotoID','PhotoUUID','IssueKey','Decision','Category','Reason','ProposedKeyword','IncorrectKeyword','ProposedPreviouslyAssigned','IncorrectPreviouslyAssigned','CreateKeyword','PriorLedger','Date','TextField','OriginalText','ReplacementText'})
+    row({p.localIdentifier,p:getRawMetadata('uuid'),chosen.key,decision,chosen.category,chosen.reason,chosen.proposed,chosen.incorrect,newAssigned,oldAssigned,create,original.reviewIssueLedger,os.date('%Y-%m-%d %H:%M:%S'),textField or '',textOriginal or '',textReplacement or ''})
     assert(file:close())
     if create then
         writeGate(catalog,'Create approved review keyword',function()
@@ -212,10 +273,15 @@ local function individual(catalog,label)
             if not has(p,k) then p:addKeyword(k) end
             if oldId then p:removeKeyword(assert(lookup(catalog,chosen.incorrect))) end
         end
-        chosen.status=decision
+        if decision=='EditText' then
+            p:setRawMetadata(textField,textReplacement)
+            chosen.resolutionEvidence=(chosen.resolutionEvidence or '')..'\nHuman replacement of '..textField..': '..textReplacement
+        end
+        chosen.status=decision=='EditText' and 'Resolved' or decision
         chosen.decisionDate=os.date('%Y-%m-%d')
         issues.write(p,records)
     end)
+    if textField then assert(textOf(p)[textField]==textReplacement,'Replacement text verification failed') end
     assert(issues.read(p)==issues.pack(records),'Review ledger verification failed')
     local expected=issues.summary(records)
     for _,k in ipairs({'reviewStatus','reviewCategories','reviewReasons','proposedKeywords'}) do
@@ -259,6 +325,7 @@ function M.run(mode)
                 return
             end
             if mode=='individual' then individual(catalog,label); return end
+            if mode=='cleanup' then cleanup(catalog,label); return end
             local selected=catalog:getTargetPhotos()
             assert(#selected>0,'Select photographs first')
             local records={}
