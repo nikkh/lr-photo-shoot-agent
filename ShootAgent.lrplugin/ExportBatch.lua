@@ -7,6 +7,8 @@ local Context=import 'LrFunctionContext'
 local Progress=import 'LrProgressScope'
 local Export=import 'LrExportSession'
 local UUID=import 'LrUUID'
+local Shell=import 'LrShell'
+local function quote(s) return "'"..s:gsub("'", "'\\''").."'" end
 local function row(f,values)
     local out={}
     for i,v in ipairs(values) do out[i]='"'..tostring(v):gsub('"','""')..'"' end
@@ -164,8 +166,20 @@ Tasks.startAsyncTask(function()
             local marker=assert(io.open(Paths.child(dir,'COMPLETE.txt'),'wb'))
             assert(marker:write(label..'\nBatchID: '..batch..'\nExported: '..exported..'\nSkipped: '..skipped..'\n'))
             assert(marker:close())
+            check()
+            progress:setCaption('Creating upload ZIP')
+            local archive=Paths.child(dir,Paths.leafName(dir)..'.zip')
+            local partial=Paths.child(dir,'upload-partial.zip')
+            assert(not Files.exists(archive) and not Files.exists(partial),'Archive already exists')
+            local command='cd '..quote(dir)..' && /usr/bin/zip -q -r '..quote(partial)..' manifest.csv metadata.csv keywords.csv assignments.csv errors.csv COMPLETE.txt previews'
+            assert(Tasks.execute(command)==0,'ZIP creation failed; original batch folder retained: '..dir)
+            assert(Tasks.execute('/usr/bin/unzip -tq '..quote(partial))==0,'ZIP integrity check failed; original batch retained: '..dir)
+            check()
+            assert(Files.move(partial,archive),'Cannot publish completed ZIP')
+            assert(Files.exists(archive),'Completed ZIP missing')
             progress:done()
-            Dialogs.message(label..' — batch exported',exported..' previews; '..skipped..' skipped; '..optionalErrors..' optional metadata errors.\n'..dir,'info')
+            Shell.revealInShell(archive)
+            Dialogs.message(label..' — batch exported',exported..' previews; '..skipped..' skipped; '..optionalErrors..' optional metadata errors.\nUpload the ZIP selected in Finder.\n'..archive,'info')
         end)
     end)
     if not ok then Dialogs.message(label..' — batch export failed',tostring(err),'critical') end
