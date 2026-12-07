@@ -3,6 +3,7 @@ local App=import 'LrApplication'
 local Dialogs=import 'LrDialogs'
 local Paths=import 'LrPathUtils'
 local Files=import 'LrFileUtils'
+local prefs=import 'LrPrefs'.prefsForPlugin()
 local Context=import 'LrFunctionContext'
 local Progress=import 'LrProgressScope'
 local Export=import 'LrExportSession'
@@ -27,7 +28,9 @@ Tasks.startAsyncTask(function()
             if Dialogs.confirm(label..' — export batch?',
                 'Export '..#photos..' selected catalogue records with rendered JPEGs, existing titles, captions, keywords and GPS where available. Keep the batch private. No catalogue changes.',
                 'Export','Cancel')~='ok' then return end
-            local chosen=Dialogs.runOpenPanel{title='Choose batch destination',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false}
+            local root=prefs.batchRoot
+            if type(root)~='string' or Files.exists(root)~='directory' then root=nil end
+            local chosen=Dialogs.runOpenPanel{title='Choose batch destination',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false,initialDirectory=root}
             if not chosen then return end
             local batch=UUID.generateUUID()
             local dir=Paths.child(chosen[1],'ShootBatch-'..os.date('%Y%m%d-%H%M%S')..'-'..batch:sub(1,8))
@@ -177,6 +180,8 @@ Tasks.startAsyncTask(function()
             check()
             assert(Files.move(partial,archive),'Cannot publish completed ZIP')
             assert(Files.exists(archive),'Completed ZIP missing')
+            prefs.batchRoot=chosen[1]
+            prefs.lastBatchFolder=dir
             progress:done()
             Shell.revealInShell(archive)
             Dialogs.message(label..' — batch exported',exported..' previews; '..skipped..' skipped; '..optionalErrors..' optional metadata errors.\nUpload the ZIP selected in Finder.\n'..archive,'info')
