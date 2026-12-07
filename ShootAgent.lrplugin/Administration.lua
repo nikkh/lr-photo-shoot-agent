@@ -5,6 +5,7 @@ local Context=import 'LrFunctionContext'
 local Tasks=import 'LrTasks'
 local Paths=import 'LrPathUtils'
 local commands={
+    {title='Build or refresh genre migration queues',value='GenreMigrationQueue.lua'},
     {title='Retire redundant legacy context',value='RetireLegacyContext.lua'},
     {title='Retire legacy camera keywords',value='RetireCameraKeywords.lua'},
     {title='Audit camera keyword retirement',value='AuditCameraRetirement.lua'},
