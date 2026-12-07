@@ -2,7 +2,7 @@ return {
     LrSdkVersion = 6.0,
     LrSdkMinimumVersion = 6.0,
     LrToolkitIdentifier = "com.nikkh.lr-photo-shoot-agent",
-    LrPluginName = "Photo Shoot Agent 0.7.0.21",
+    LrPluginName = "Photo Shoot Agent 0.7.1.22",
     LrMetadataProvider = "ReviewMetadata.lua",
     LrMetadataTagsetFactory = "ReviewTagset.lua",
     LrLibraryMenuItems = {
@@ -12,7 +12,7 @@ return {
         { title = "Approve Shared Proposed Keyword", file = "ApproveKeyword.lua" },
         { title = "Decline Shared Proposed Keyword", file = "DeclineKeyword.lua" },
         { title = "Mark All Selected Reviews Resolved", file = "ResolveReview.lua" },
-        { title = "Administration... (0.7.0.21)", file = "Administration.lua" },
+        { title = "Administration... (0.7.1.22)", file = "Administration.lua" },
     },
-    VERSION = { major = 0, minor = 7, revision = 0, build = 21 },
+    VERSION = { major = 0, minor = 7, revision = 1, build = 22 },
 }
