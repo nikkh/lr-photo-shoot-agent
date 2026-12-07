@@ -42,6 +42,13 @@ local function csv(path,header)
     return result
 end
 local function str(v) return v==nil and '' or tostring(v) end
+-- Standard Lightroom label set; never alter a rejected or red record.
+local function workflow(p)
+    local label=str(p:getRawMetadata('label'))
+    local pick=p:getRawMetadata('pickStatus')
+    assert(pick==-1 or pick==0 or pick==1,'Cannot determine pick status')
+    return label,pick,pick~=-1 and label:lower()~='red'
+end
 local function set(rows,key)
     local out={}
     for _,r in ipairs(rows) do assert(r[key]~='' and not out[r[key]],'Duplicate or empty '..key); out[r[key]]=r end
@@ -128,7 +135,8 @@ local function validate(dir,catalog,resultDir)
             assert(not current[path],'Already assigned: '..path)
             keys[#keys+1]=exact[path]
         end
-        plan[#plan+1]={photo=p,result=r,keys=keys}
+        local oldLabel,pick,eligible=workflow(p)
+        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible}
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
@@ -165,9 +173,13 @@ function M.run(apply)
             local catalog=App.activeCatalog()
             local plan,batch=validate(dir,catalog,resultDir)
             prefs.lastBatchFolder=dir
-            local count,review=0,0
+            local count,review,green,protected=0,0,0,0
+            for _,e in ipairs(plan) do
+                if not e.eligible then protected=protected+1
+                elseif e.oldLabel~='Green' then green=green+1 end
+            end
             for _,e in ipairs(plan) do count=count+#e.keys; if e.result.ReviewReasons~='' then review=review+1 end end
-            local summary=#plan..' photographs; '..count..' keyword additions; '..review..' requiring review.'
+            local summary=#plan..' photographs; '..count..' keyword additions; '..review..' requiring review.\n'..green..' to label Green; '..protected..' red/rejected labels protected.'
             if not apply then Dialogs.message(label..' — validation passed',summary,'info'); return end
             if Dialogs.confirm(label..' — apply results?',summary..'\nExisting metadata preserved. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
             local result=catalog:withWriteAccessDo('Apply Shoot Agent results',function()
@@ -175,6 +187,7 @@ function M.run(apply)
                 assert(b==batch and #fresh==#plan,'Batch changed')
                 -- Reject changes to the result proposals after confirmation.
                 for i,e in ipairs(fresh) do
+                    assert(e.oldLabel==plan[i].oldLabel and e.pick==plan[i].pick,'Colour label or pick flag changed after confirmation')
                     for k,v in pairs(e.result) do assert(plan[i].result[k]==v,'Results changed') end
                     local a,z={},{}
                     for _,k in ipairs(e.keys) do a[tostring(k.localIdentifier)]=true end
@@ -192,6 +205,7 @@ function M.run(apply)
                     p:setPropertyForPlugin(_PLUGIN,'reviewReasons',r.ReviewReasons)
                     p:setPropertyForPlugin(_PLUGIN,'proposedKeywords',r.ProposedKeywords)
                     p:setPropertyForPlugin(_PLUGIN,'classifiedBatch',batch)
+                    if e.eligible and e.oldLabel~='Green' then p:setRawMetadata('label','Green') end
                 end
             end)
             assert(result=='executed' or result==nil,'Write gate did not execute')
