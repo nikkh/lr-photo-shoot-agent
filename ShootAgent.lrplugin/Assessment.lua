@@ -1,0 +1,37 @@
+local M={}
+M.version='pilot-1'
+M.header='PhotoID,PhotoUUID,BatchID,RubricVersion,Composition,Focus,Exposure,Impact,Cleanliness,Rationale'
+M.fields={'aiRating','aiScore','aiComposition','aiFocus','aiExposure','aiImpact','aiCleanliness','aiRationale','aiRubric','aiAssessmentDate','aiAssessmentBatch'}
+function M.parse(r)
+    assert(r.RubricVersion==M.version,'Unsupported AI assessment rubric')
+    local names={'Composition','Focus','Exposure','Impact','Cleanliness'}
+    local weights={25,20,15,25,15}
+    local values,score={},0
+    for i,k in ipairs(names) do
+        local v=tonumber(r[k])
+        assert(v and v>=0 and v<=10 and v==math.floor(v),'Invalid assessment criterion: '..k)
+        values[i]=v
+        score=score+v*weights[i]/10
+    end
+    assert(r.Rationale:match('%S') and #r.Rationale<=1024,'Assessment rationale required')
+    local rating=score<40 and 1 or score<55 and 2 or score<70 and 3 or score<85 and 4 or 5
+    return {aiRating=tostring(rating),aiScore=string.format('%.1f',score),
+        aiComposition=tostring(values[1]),aiFocus=tostring(values[2]),aiExposure=tostring(values[3]),
+        aiImpact=tostring(values[4]),aiCleanliness=tostring(values[5]),aiRationale=r.Rationale,
+        aiRubric=M.version,aiAssessmentBatch=r.BatchID}
+end
+function M.read(p)
+    local t={}
+    for _,k in ipairs(M.fields) do t[k]=p:getPropertyForPlugin(_PLUGIN,k) or '' end
+    return t
+end
+function M.same(a,b)
+    for _,k in ipairs(M.fields) do if a[k]~=b[k] then return false end end
+    return true
+end
+function M.write(p,a,date)
+    for _,k in ipairs(M.fields) do
+        p:setPropertyForPlugin(_PLUGIN,k,k=='aiAssessmentDate' and date or assert(a[k],'Missing assessment field'))
+    end
+end
+return M
