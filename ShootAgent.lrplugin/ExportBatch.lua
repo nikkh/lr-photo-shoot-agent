@@ -100,6 +100,7 @@ Tasks.startAsyncTask(function()
             for _,r in ipairs({{'SchemaVersion','1'},{'PluginVersion',version},{'BatchID',batch},{'SelectedCount',#photos},{'PreviewMaxEdge',1600},{'Mode','auto'}}) do row(manifest,r) end
             row(manifest,{'AssessmentRubric','pilot-2'})
             row(manifest,{'RequiredResultSchema','2'})
+            row(manifest,{'ReviewIssueSchema','1'})
             row(manifest,{'ProcessingScope','Comprehensive classification and assessment'})
             row(manifest,{'LocationContextMode',locationMode})
             row(manifest,{'SharedLocalityForMissingGPS',sharedLocality})
@@ -140,6 +141,11 @@ Tasks.startAsyncTask(function()
             local stateHeader={'PhotoID'}
             for _,k in ipairs(state.fields) do stateHeader[#stateHeader+1]=k end
             row(stateFile,stateHeader)
+            local issues=dofile(Paths.child(_PLUGIN.path,'ReviewIssues.lua'))
+            local reviewSnapshot=open('review-state.csv')
+            row(reviewSnapshot,{'PhotoID','Ledger'})
+            local reviewContext=open('review-context.csv')
+            row(reviewContext,{'PhotoID','IssueKey','Category','ProposedKeyword','IncorrectKeyword','Status'})
             local assessment=dofile(Paths.child(_PLUGIN.path,'Assessment.lua'))
             local assessmentFile=open('assessment-state.csv')
             local assessmentHeader={'PhotoID'}
@@ -253,6 +259,14 @@ Tasks.startAsyncTask(function()
                 local stateRow={id}
                 for _,k in ipairs(state.fields) do stateRow[#stateRow+1]=saved[k] end
                 row(stateFile,stateRow)
+                row(reviewSnapshot,{id,issues.read(p)})
+                if status=='EXPORTED' then
+                    for _,issue in ipairs(issues.load(p,saved)) do
+                        if not issue.key:match('^legacy%-') then
+                            row(reviewContext,{id,issue.key,issue.category,issue.proposed,issue.incorrect,issue.status})
+                        end
+                    end
+                end
                 local priorAssessment=assessment.read(p)
                 local assessmentRow={id}
                 for _,k in ipairs(assessment.fields) do assessmentRow[#assessmentRow+1]=priorAssessment[k] end
@@ -274,7 +288,7 @@ Tasks.startAsyncTask(function()
             row(manifest,{'MetadataExtractionSeconds',string.format('%.2f',Date.currentTime()-metadataStart)})
             row(manifest,{'MeanRenditionWaitSeconds',string.format('%.2f',renderCount>0 and waitTotal/renderCount or 0)})
             row(manifest,{'MaxRenditionWaitSeconds',string.format('%.2f',waitMax)})
-            for _,f in ipairs({manifest,metadata,assignments,keywords,errors,stateFile,assessmentFile}) do assert(f:flush()) end
+            for _,f in ipairs({manifest,metadata,assignments,keywords,errors,stateFile,assessmentFile,reviewSnapshot,reviewContext}) do assert(f:flush()) end
             -- Delete only the dedicated render scratch directory; never a source path.
             assert(Files.delete(scratch),'Cannot remove temporary render directory; batch incomplete')
             local marker=assert(io.open(Paths.child(dir,'COMPLETE.txt'),'wb'))
@@ -287,7 +301,7 @@ Tasks.startAsyncTask(function()
             local archive=Paths.child(dir,Paths.leafName(dir)..'.zip')
             local partial=Paths.child(dir,'upload-partial.zip')
             assert(not Files.exists(archive) and not Files.exists(partial),'Archive already exists')
-            local command='cd '..quote(dir)..' && /usr/bin/zip -q -r '..quote(partial)..' manifest.csv metadata.csv keywords.csv assignments.csv errors.csv COMPLETE.txt previews'
+            local command='cd '..quote(dir)..' && /usr/bin/zip -q -r '..quote(partial)..' manifest.csv metadata.csv keywords.csv assignments.csv errors.csv review-context.csv COMPLETE.txt previews'
             assert(Tasks.execute(command)==0,'ZIP creation failed; original batch folder retained: '..dir)
             local zipSeconds=Date.currentTime()-zipStart
             progress:setPortionComplete(98,100)
