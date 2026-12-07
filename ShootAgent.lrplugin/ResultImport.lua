@@ -4,6 +4,7 @@ local Dialogs=import 'LrDialogs'
 local Paths=import 'LrPathUtils'
 local Context=import 'LrFunctionContext'
 local Files=import 'LrFileUtils'
+local prefs=import 'LrPrefs'.prefsForPlugin()
 local M={}
 local function csv(path,header)
     local f=assert(io.open(path,'rb'))
@@ -140,7 +141,10 @@ function M.run(apply)
             local v=dofile(Paths.child(_PLUGIN.path,'Info.lua')).VERSION
             label=string.format('Photo Shoot Agent %d.%d.%d.%d',v.major,v.minor,v.revision,v.build)
             Context.callWithContext('Import classification results',function(context)
-            local selected=Dialogs.runOpenPanel{title='Select batch folder or returned results ZIP',canChooseFiles=true,canChooseDirectories=true,allowsMultipleSelection=false}
+            local start=prefs.lastBatchFolder
+            if type(start)~='string' or Files.exists(start)~='directory' then start=prefs.batchRoot end
+            if type(start)~='string' or Files.exists(start)~='directory' then start=nil end
+            local selected=Dialogs.runOpenPanel{title='Select batch folder or returned results ZIP',canChooseFiles=true,canChooseDirectories=true,allowsMultipleSelection=false,initialDirectory=start}
             if not selected then return end
             local dir,archive=selected[1],nil
             if Files.exists(dir)=='file' then
@@ -160,6 +164,7 @@ function M.run(apply)
             local resultDir=archive and dofile(Paths.child(_PLUGIN.path,'ResultsArchive.lua')).stage(dir,archive,context) or dir
             local catalog=App.activeCatalog()
             local plan,batch=validate(dir,catalog,resultDir)
+            prefs.lastBatchFolder=dir
             local count,review=0,0
             for _,e in ipairs(plan) do count=count+#e.keys; if e.result.ReviewReasons~='' then review=review+1 end end
             local summary=#plan..' photographs; '..count..' keyword additions; '..review..' requiring review.'
