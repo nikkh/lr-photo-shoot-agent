@@ -25,9 +25,56 @@ Tasks.startAsyncTask(function()
             local catalog=App.activeCatalog()
             local photos=catalog:getTargetPhotos()
             if #photos==0 then Dialogs.message(label,'Select photographs first.','info'); return end
-            if Dialogs.confirm(label..' — export batch?',
-                'Export '..#photos..' selected catalogue records with rendered JPEGs, existing titles, captions, keywords and GPS where available. Keep the batch private. No catalogue changes.',
-                'Export','Cancel')~='ok' then return end
+            local withGPS,withoutGPS,videos=0,0,0
+            local missing={}
+            for _,p in ipairs(photos) do
+                if p:getRawMetadata('isVideo')==true then videos=videos+1
+                else
+                    local gps=p:getRawMetadata('gps')
+                    if type(gps)=='table' and type(gps.latitude)=='number' and type(gps.longitude)=='number' then
+                        withGPS=withGPS+1
+                    else
+                        withoutGPS=withoutGPS+1
+                        missing[tostring(p.localIdentifier)]=true
+                    end
+                end
+            end
+            local locationMode,sharedLocality='context',''
+            local summary=#photos..' selected; '..withGPS..' with GPS; '..withoutGPS..' without GPS; '..videos..' videos skipped.'
+            if withoutGPS>0 then
+                local Views=import 'LrView'
+                local Binding=import 'LrBinding'
+                local props=Binding.makePropertyTable(context)
+                props.mode='context'
+                props.locality=''
+                local f=Views.osFactory()
+                local result=Dialogs.presentModalDialog{
+                    title=label..' — export batch',
+                    contents=f:column{
+                        bind_to_object=props,
+                        spacing=f:control_spacing(),
+                        f:static_text{title=summary},
+                        f:static_text{title='For photographs without GPS:'},
+                        f:popup_menu{value=Views.bind('mode'),items={
+                            {title='Use existing metadata and shoot context',value='context'},
+                            {title='All missing-GPS photographs share a known locality',value='shared'},
+                            {title='Location unknown',value='unknown'},
+                            {title='Location not applicable',value='notApplicable'},
+                        }},
+                        f:static_text{title='Shared locality (only if selected above):'},
+                        f:edit_field{value=Views.bind('locality'),width_in_chars=48},
+                        f:static_text{title='Do not use shared locality for unrelated locations.'},
+                        f:static_text{title='Previews, metadata and GPS will be included. Keep batch private.'},
+                    },
+                    actionVerb='Export',
+                }
+                if result~='ok' then return end
+                locationMode=props.mode
+                if locationMode=='shared' then
+                    sharedLocality=(props.locality or ''):match('^%s*(.-)%s*$')
+                    assert(sharedLocality~='' and #sharedLocality<=512 and not sharedLocality:find('[\r\n%z]'),'Enter a valid shared capture locality')
+                end
+            elseif Dialogs.confirm(label..' — export batch?',summary..'\nExport rendered previews, metadata and GPS. Keep batch private. No catalogue changes.','Export','Cancel')~='ok' then return end
             local root=prefs.batchRoot
             if type(root)~='string' or Files.exists(root)~='directory' then root=nil end
             local chosen=Dialogs.runOpenPanel{title='Choose batch destination',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false,initialDirectory=root}
@@ -47,6 +94,10 @@ Tasks.startAsyncTask(function()
             local manifest=open('manifest.csv')
             row(manifest,{'Key','Value'})
             for _,r in ipairs({{'SchemaVersion','1'},{'PluginVersion',version},{'BatchID',batch},{'SelectedCount',#photos},{'PreviewMaxEdge',1600},{'Mode','auto'}}) do row(manifest,r) end
+            row(manifest,{'LocationContextMode',locationMode})
+            row(manifest,{'SharedLocalityForMissingGPS',sharedLocality})
+            row(manifest,{'PreflightWithGPS',withGPS})
+            row(manifest,{'PreflightWithoutGPS',withoutGPS})
             assert(manifest:flush())
             local progress=Progress{title=label..' — exporting batch',functionContext=context}
             progress:setCancelable(true)
@@ -151,6 +202,10 @@ Tasks.startAsyncTask(function()
                 local gps=raw('gps')
                 local lat,lon='',''
                 if type(gps)=='table' then lat=str(gps.latitude); lon=str(gps.longitude) end
+                if raw('isVideo')~=true then
+                    local nowMissing=lat=='' or lon==''
+                    assert(nowMissing==(missing[id]==true),'GPS availability changed during export; please export again')
+                end
                 local relative,status='','SKIPPED'
                 if rendered[id] then relative='previews/'..id..'.jpg'; status='EXPORTED' end
                 if status=='EXPORTED' then exported=exported+1 else skipped=skipped+1 end
