@@ -67,6 +67,7 @@ return {
   "~PHOTOGRAPHY|~Genre|architectural photography",
   "~PHOTOGRAPHY|~Genre|astrophotography",
   "~PHOTOGRAPHY|~Genre|documentary photography",
+  "~PHOTOGRAPHY|~Genre|domestic animal photography",
   "~PHOTOGRAPHY|~Genre|event photography",
   "~PHOTOGRAPHY|~Genre|food photography",
   "~PHOTOGRAPHY|~Genre|glamour photography",
