@@ -30,13 +30,14 @@ function M.stage(dir,archive,context)
     local names=read(list,4096)
     local seen={}
     for name in names:gmatch('[^\n]+') do
-        assert(name=='results.csv' or name=='result-keywords.csv' or name=='result-removals.csv','Unexpected ZIP entry: '..name)
+        assert(name=='results.csv' or name=='result-keywords.csv' or name=='result-removals.csv' or name=='result-assessments.csv','Unexpected ZIP entry: '..name)
         assert(not seen[name],'Duplicate ZIP entry: '..name)
         seen[name]=true
     end
     assert(seen['results.csv'] and seen['result-keywords.csv'],'Results ZIP must contain both CSV files at its root')
     local entries={'results.csv','result-keywords.csv'}
     if seen['result-removals.csv'] then entries[#entries+1]='result-removals.csv' end
+    if seen['result-assessments.csv'] then entries[#entries+1]='result-assessments.csv' end
     for _,name in ipairs(entries) do
         local dest=Paths.child(staging,name)
         -- stdout redirection creates regular files with our chosen names even
