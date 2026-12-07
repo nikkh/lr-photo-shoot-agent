@@ -60,8 +60,13 @@ Tasks.startAsyncTask(function()
         row(f,{'PhotoID','PhotoUUID','PreviousRating','NewRating','AssessmentBatch','Rubric'})
         for _,e in ipairs(plan) do row(f,{e.photo.localIdentifier,e.uuid,e.old,e.new,e.a.aiAssessmentBatch,e.a.aiRubric}) end
         assert(f:close())
+        local recovery=dofile(Paths.child(_PLUGIN.path,'RecoveryJournal.lua'))
+        local targets={}
+        for _,e in ipairs(plan) do targets[#targets+1]=e.photo end
+        local journal=recovery.prepare(root,targets,'Apply AI Ratings')
         local ran=false
         local result=catalog:withWriteAccessDo('Apply AI Ratings',function()
+            recovery.verifyBefore(journal)
             for _,e in ipairs(plan) do
                 assert(e.photo:getRawMetadata('uuid')==e.uuid and (e.photo:getRawMetadata('rating') or 0)==e.old,'Photo or native rating changed after confirmation')
                 assert(assessment.same(assessment.read(e.photo),e.a),'Assessment changed after confirmation')
@@ -74,7 +79,7 @@ Tasks.startAsyncTask(function()
         for _,e in ipairs(plan) do assert(e.photo:getRawMetadata('rating')==e.new,'Rating verification failed; inspect audit before retrying') end
         local marker=assert(io.open(path..'.applied','wb'))
         assert(marker:write('Verified '..#plan..' ratings\n')); assert(marker:close())
-        Dialogs.message('AI Ratings applied',summary..'\nVerified ratings. Previous values recorded in:\n'..path,'info')
+        recovery.finish(journal)
     end)
     if not ok then Dialogs.message('Apply AI Ratings failed',tostring(err),'critical') end
 end)
