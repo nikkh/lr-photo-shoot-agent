@@ -2,6 +2,8 @@ local Tasks=import 'LrTasks'
 local App=import 'LrApplication'
 local Dialogs=import 'LrDialogs'
 local Paths=import 'LrPathUtils'
+local Context=import 'LrFunctionContext'
+local Files=import 'LrFileUtils'
 local M={}
 local function csv(path,header)
     local f=assert(io.open(path,'rb'))
@@ -49,7 +51,8 @@ local function signature(t)
     for k in pairs(t) do a[#a+1]=k end
     table.sort(a); return table.concat(a,'\n')
 end
-local function validate(dir,catalog)
+local function validate(dir,catalog,resultDir)
+    resultDir=resultDir or dir
     local marker=assert(io.open(Paths.child(dir,'COMPLETE.txt'),'rb'),'Original completed batch required'); marker:close()
     local manifest=set(csv(Paths.child(dir,'manifest.csv'),'Key,Value'),'Key')
     assert(manifest.SchemaVersion.Value=='1','Unsupported batch schema')
@@ -62,9 +65,9 @@ local function validate(dir,catalog)
         assignments[r.PhotoID]=assignments[r.PhotoID] or {}
         assignments[r.PhotoID][r.KeywordPath]=true
     end
-    local results=set(csv(Paths.child(dir,'results.csv'),'SchemaVersion,BatchID,PhotoID,PhotoUUID,Title,Caption,Rating,ReviewCategories,ReviewReasons,ProposedKeywords'),'PhotoID')
+    local results=set(csv(Paths.child(resultDir,'results.csv'),'SchemaVersion,BatchID,PhotoID,PhotoUUID,Title,Caption,Rating,ReviewCategories,ReviewReasons,ProposedKeywords'),'PhotoID')
     local additions={}
-    for _,r in ipairs(csv(Paths.child(dir,'result-keywords.csv'),'PhotoID,KeywordPath')) do
+    for _,r in ipairs(csv(Paths.child(resultDir,'result-keywords.csv'),'PhotoID,KeywordPath')) do
         assert(results[r.PhotoID],'Unknown result assignment photo')
         additions[r.PhotoID]=additions[r.PhotoID] or {}
         assert(not additions[r.PhotoID][r.KeywordPath],'Duplicate result keyword')
@@ -136,17 +139,34 @@ function M.run(apply)
         local ok,err=Tasks.pcall(function()
             local v=dofile(Paths.child(_PLUGIN.path,'Info.lua')).VERSION
             label=string.format('Photo Shoot Agent %d.%d.%d.%d',v.major,v.minor,v.revision,v.build)
-            local selected=Dialogs.runOpenPanel{title='Select original batch folder containing results',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false}
+            Context.callWithContext('Import classification results',function(context)
+            local selected=Dialogs.runOpenPanel{title='Select batch folder or returned results ZIP',canChooseFiles=true,canChooseDirectories=true,allowsMultipleSelection=false}
             if not selected then return end
+            local dir,archive=selected[1],nil
+            if Files.exists(dir)=='file' then
+                assert(Paths.extension(dir):lower()=='zip','Select a results ZIP or original batch folder')
+                archive=dir; dir=Paths.parent(dir)
+            else
+                assert(Files.exists(dir)=='directory','Select a batch folder or ZIP')
+                local matches={}
+                for file in Files.files(dir) do
+                    local leaf=Paths.leafName(file):lower()
+                    if leaf:match('%-results%.zip$') or leaf:match('%-results %(%d+%)%.zip$') then matches[#matches+1]=file end
+                end
+                assert(#matches<=1,'Multiple results ZIPs found; select the intended ZIP explicitly')
+                archive=matches[1]
+            end
+            assert(Files.exists(Paths.child(dir,'COMPLETE.txt'))=='file','Place the returned ZIP inside its original completed batch folder')
+            local resultDir=archive and dofile(Paths.child(_PLUGIN.path,'ResultsArchive.lua')).stage(dir,archive,context) or dir
             local catalog=App.activeCatalog()
-            local plan,batch=validate(selected[1],catalog)
+            local plan,batch=validate(dir,catalog,resultDir)
             local count,review=0,0
             for _,e in ipairs(plan) do count=count+#e.keys; if e.result.ReviewReasons~='' then review=review+1 end end
             local summary=#plan..' photographs; '..count..' keyword additions; '..review..' requiring review.'
             if not apply then Dialogs.message(label..' — validation passed',summary,'info'); return end
             if Dialogs.confirm(label..' — apply results?',summary..'\nExisting metadata preserved. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
             local result=catalog:withWriteAccessDo('Apply Shoot Agent results',function()
-                local fresh,b=validate(selected[1],catalog)
+                local fresh,b=validate(dir,catalog,resultDir)
                 assert(b==batch and #fresh==#plan,'Batch changed')
                 -- Reject changes to the result proposals after confirmation.
                 for i,e in ipairs(fresh) do
@@ -184,6 +204,7 @@ function M.run(apply)
                 Dialogs.message(label..' — results applied; collection failed',summary..
                     '\nMetadata already applied. Do not reimport. Run Restore Batch Collections.\n'..tostring(collectionErr),'warning')
             end
+            end)
         end)
         if not ok then Dialogs.message(label..' — results failed',tostring(err),'critical') end
     end)
