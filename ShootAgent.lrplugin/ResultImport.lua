@@ -333,6 +333,7 @@ local function validate(dir,catalog,resultDir)
             finalText[field:lower()]=correction and correction.ReplacementText or (r[field]~='' and r[field] or o[field])
         end
         autoResolved=autoResolved+issues.closePlaceholders(reviewRecords,finalText,os.date('%Y-%m-%d'),batch)
+        autoResolved=autoResolved+issues.closeObsoleteGenres(reviewRecords,finalKeywords,os.date('%Y-%m-%d'),batch)
         local reviewSummary=issues.summary(reviewRecords)
         local oldLabel,pick,eligible=workflow(p)
         plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
