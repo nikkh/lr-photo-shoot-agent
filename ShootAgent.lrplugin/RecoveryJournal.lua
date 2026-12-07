@@ -26,6 +26,7 @@ function M.capture(p)
         rating=tostring(p:getRawMetadata('rating') or 0),batch=p:getPropertyForPlugin(_PLUGIN,'classifiedBatch') or '',
         history=p:getPropertyForPlugin(_PLUGIN,'batchHistory') or ''}
     assert(r.uuid and r.uuid~='','Missing photo UUID')
+    -- Enrichment version is intentionally not part of legacy journal comparisons.
     for _,field in ipairs(fields) do r[field]=p:getPropertyForPlugin(_PLUGIN,field) or '' end
     local a=assessment.read(p)
     for k,v in pairs(a) do r['assessment:'..k]=v end
