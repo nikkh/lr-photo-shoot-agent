@@ -201,7 +201,8 @@ function M.run(apply)
                     assert(e.photo:getPropertyForPlugin(_PLUGIN,'classifiedBatch')==batch,'Imported batch marker missing')
                     photos[#photos+1]=e.photo
                 end
-                dofile(Paths.child(_PLUGIN.path,'BatchCollections.lua')).ensure(catalog,{[batch]=photos})
+                local collections=dofile(Paths.child(_PLUGIN.path,'BatchCollections.lua'))
+                collections.ensure(catalog,{[batch]=photos},{[batch]=collections.timestamp(dir,batch)})
             end)
             if collectionOK then
                 Dialogs.message(label..' — results applied',summary..'\nBatch collection verified.','info')
