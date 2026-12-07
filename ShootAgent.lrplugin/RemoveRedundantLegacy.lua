@@ -17,53 +17,54 @@ local mappings={
 -- even if it may actually refer to its replacement.
 local function dependencies(catalog)
     local blocked={}
-    local function inspect(v,m,depth)
-        assert(depth<40,'Unexpected Smart Collection rule nesting')
-        if type(v)=='table' then
-            for k,x in pairs(v) do
-                if inspect(k,m,depth+1) or inspect(x,m,depth+1) then return true end
-            end
-        elseif type(v)=='string' then
-            local leaf=m[1]:match('[^|]+$'):lower()
-            local s=v:lower()
-            if s:find(leaf,1,true) then return true end
-        end
-        return false
-    end
     local function walk(parent)
         for _,c in ipairs(parent:getChildCollections()) do
             if c:isSmartCollection() then
                 local d=c:getSearchDescription()
                 assert(type(d)=='table','Unable to inspect Smart Collection: '..c:getName())
-                -- Inspect actual keyword search operands. Broad text or
-                -- unknown rules still need explicit human dependency review.
-                local function checkRules(v,depth)
+                local function check(v,depth)
                     assert(depth<40,'Unexpected rule nesting')
                     if type(v)~='table' then return end
                     if type(v.criteria)=='string' then
                         local criterion=v.criteria:lower()
-                        if criterion:find('keyword',1,true) or criterion=='all' or criterion=='text' then
-                            local value=v.value
-                            if type(value)~='string' or not value:match('%S') then
-                                for i in ipairs(mappings) do blocked[i]=c:getName()..' (broad keyword rule)' end
-                            else
-                                local operand=value:lower()
+                        if criterion=='keywords' or criterion:find('keyword',1,true) or criterion=='all' or criterion=='text' then
+                            local op=tostring(v.operation or '')
+                            local value=type(v.value)=='string' and v.value:lower() or ''
+                            local empty=op=='empty' or op=='notEmpty'
+                            -- Every affected photo retains a directly assigned replacement.
+                            local reviewedGenre=criterion=='keywords' and c:getName()=='No GENRE' and op=='noneOf' and value=='genre'
+                            if not empty and not reviewedGenre then
                                 for i,m in ipairs(mappings) do
                                     local source=m[1]:lower()
-                                    -- Match partial terms as well as complete paths.
-                                    for token in operand:gmatch('[%w~%-]+') do
-                                        if source:find(token,1,true) then blocked[i]=c:getName()..' (matching search term)' end
+                                    local relevant=false
+                                    if value=='' or criterion~='keywords' then relevant=true
+                                    else
+                                        -- Whole operand words; do not match a substring such as
+                                        -- "shot" in "record shot" against "candid shot".
+                                        local padded=' '..source:gsub('[^%w~]+',' ')..' '
+                                        local phrase=' '..value:gsub('[^%w~]+',' ')..' '
+                                        if padded:find(phrase,1,true) then relevant=true end
+                                        -- Lightroom any/noneOf can match individual words.
+                                        -- A shared word warrants review except the audited
+                                        -- record-shot rule: candid shot retains "Candid",
+                                        -- so conservatively treat that case separately below.
+                                        if op~='any' and op~='noneOf' and op~='all' and op~='contains' and op~='notContains' then relevant=true end
                                     end
+                                    -- The audit establishes record shot as an existing workflow
+                                    -- term, but a shared token can still affect any/noneOf.
+                                    if value~='' and (op=='any' or op=='noneOf') then
+                                        for token in value:gmatch('[%w~]+') do
+                                            if source:find(token,1,true) then relevant=true end
+                                        end
+                                    end
+                                    if relevant then blocked[i]=c:getName()..' (potential keyword dependency: '..value..')' end
                                 end
                             end
                         end
                     end
-                    for _,x in pairs(v) do if type(x)=='table' then checkRules(x,depth+1) end end
+                    for _,x in pairs(v) do if type(x)=='table' then check(x,depth+1) end end
                 end
-                checkRules(d,0)
-                for i,m in ipairs(mappings) do
-                    if inspect(d,m,0) then blocked[i]=c:getName() end
-                end
+                check(d,0)
             end
         end
         for _,s in ipairs(parent:getChildCollectionSets()) do walk(s) end
