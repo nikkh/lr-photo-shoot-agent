@@ -6,6 +6,7 @@ local Context=import 'LrFunctionContext'
 local Files=import 'LrFileUtils'
 local prefs=import 'LrPrefs'.prefsForPlugin()
 local M={}
+local state=dofile(Paths.child(_PLUGIN.path,'ClassificationState.lua'))
 local function csv(path,header)
     local f=assert(io.open(path,'rb'))
     local s=f:read('*a'); f:close()
@@ -66,6 +67,11 @@ local function validate(dir,catalog,resultDir)
     assert(manifest.SchemaVersion.Value=='1','Unsupported batch schema')
     local batch=manifest.BatchID.Value
     local original=set(csv(Paths.child(dir,'metadata.csv'),'PhotoID,PhotoUUID,Filename,VirtualCopy,CaptureDate,Camera,Lens,FocalLength,Aperture,ShutterSpeed,ISO,FileType,Rating,Title,Caption,Latitude,Longitude,PreviewPath,Status'),'PhotoID')
+    local snapshots
+    local snapshotPath=Paths.child(dir,'classification-state.csv')
+    if Files.exists(snapshotPath)=='file' then
+        snapshots=set(csv(snapshotPath,'PhotoID,'..table.concat(state.fields,',')),'PhotoID')
+    end
     local exported=set(csv(Paths.child(dir,'keywords.csv'),'KeywordPath,IncludeOnExport'),'KeywordPath')
     local assignments={}
     for _,r in ipairs(csv(Paths.child(dir,'assignments.csv'),'PhotoID,KeywordPath')) do
@@ -118,7 +124,14 @@ local function validate(dir,catalog,resultDir)
             if path then current[path]=true end
         end
         assert(signature(current)==signature(assignments[id] or {}),'Keyword assignments changed: '..id)
-        assert(str(p:getPropertyForPlugin(_PLUGIN,'reviewStatus'))=='' and str(p:getPropertyForPlugin(_PLUGIN,'classifiedBatch'))=='','Existing classifier review state: '..id)
+        local saved=state.read(p)
+        local previously=next(state.history(saved))~=nil or saved.reviewStatus~=''
+        assert(not state.history(saved)[batch],'Batch already applied: '..id)
+        if snapshots then
+            assert(snapshots[id] and state.same(saved,snapshots[id]),'Classification or review state changed since export: '..id)
+        else
+            assert(not previously,'Reclassification requires a fresh export using the current plugin: '..id)
+        end
         assert(r.Title=='' or o.Title=='','Cannot replace title: '..id)
         assert(r.Caption=='' or o.Caption=='','Cannot replace caption: '..id)
         assert(r.Rating=='' or ((o.Rating=='' or o.Rating=='0') and (r.Rating=='1' or r.Rating=='3' or r.Rating=='5')),'Invalid rating proposal: '..id)
@@ -136,7 +149,7 @@ local function validate(dir,catalog,resultDir)
             keys[#keys+1]=exact[path]
         end
         local oldLabel,pick,eligible=workflow(p)
-        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible}
+        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously}
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
@@ -173,13 +186,18 @@ function M.run(apply)
             local catalog=App.activeCatalog()
             local plan,batch=validate(dir,catalog,resultDir)
             prefs.lastBatchFolder=dir
-            local count,review,green,protected=0,0,0,0
+            local count,review,green,protected,reclassified,deferred=0,0,0,0,0,0
             for _,e in ipairs(plan) do
+                if e.previously then
+                    reclassified=reclassified+1
+                    if e.result.ReviewReasons~='' then deferred=deferred+1 end
+                end
                 if not e.eligible then protected=protected+1
                 elseif e.oldLabel~='green' then green=green+1 end
             end
-            for _,e in ipairs(plan) do count=count+#e.keys; if e.result.ReviewReasons~='' then review=review+1 end end
+            for _,e in ipairs(plan) do count=count+#e.keys; if (e.previously and e.saved.reviewStatus=='Review required') or (not e.previously and e.result.ReviewReasons~='') then review=review+1 end end
             local summary=#plan..' photographs; '..count..' keyword additions; '..review..' requiring review.\n'..green..' to label Green; '..protected..' red/rejected labels protected.'
+            summary=summary..'\n'..reclassified..' previously classified; existing review decisions retained. '..deferred..' new review proposals on those photos not applied.'
             if not apply then Dialogs.message(label..' — validation passed',summary,'info'); return end
             if Dialogs.confirm(label..' — apply results?',summary..'\nExisting metadata preserved. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
             local result=catalog:withWriteAccessDo('Apply Shoot Agent results',function()
@@ -187,6 +205,7 @@ function M.run(apply)
                 assert(b==batch and #fresh==#plan,'Batch changed')
                 -- Reject changes to the result proposals after confirmation.
                 for i,e in ipairs(fresh) do
+                    assert(state.same(e.saved,plan[i].saved),'Classification state changed after confirmation')
                     assert(e.oldLabel==plan[i].oldLabel and e.pick==plan[i].pick,'Colour label or pick flag changed after confirmation')
                     for k,v in pairs(e.result) do assert(plan[i].result[k]==v,'Results changed') end
                     local a,z={},{}
@@ -200,10 +219,13 @@ function M.run(apply)
                     if r.Caption~='' then p:setRawMetadata('caption',r.Caption) end
                     if r.Rating~='' then p:setRawMetadata('rating',tonumber(r.Rating)) end
                     for _,k in ipairs(e.keys) do p:addKeyword(k) end
+                    if not e.previously then
                     p:setPropertyForPlugin(_PLUGIN,'reviewStatus',r.ReviewReasons=='' and 'Complete' or 'Review required')
                     p:setPropertyForPlugin(_PLUGIN,'reviewCategories',r.ReviewCategories)
                     p:setPropertyForPlugin(_PLUGIN,'reviewReasons',r.ReviewReasons)
                     p:setPropertyForPlugin(_PLUGIN,'proposedKeywords',r.ProposedKeywords)
+                    end
+                    p:setPropertyForPlugin(_PLUGIN,'batchHistory',state.append(e.saved,batch))
                     p:setPropertyForPlugin(_PLUGIN,'classifiedBatch',batch)
                     if e.eligible and e.oldLabel~='green' then p:setRawMetadata('colorNameForLabel','green') end
                 end
