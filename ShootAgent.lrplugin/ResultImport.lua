@@ -7,6 +7,7 @@ local Files=import 'LrFileUtils'
 local prefs=import 'LrPrefs'.prefsForPlugin()
 local M={}
 local state=dofile(Paths.child(_PLUGIN.path,'ClassificationState.lua'))
+local assessment=dofile(Paths.child(_PLUGIN.path,'Assessment.lua'))
 local function csv(path,header)
     local f=assert(io.open(path,'rb'))
     local s=f:read('*a'); f:close()
@@ -80,6 +81,17 @@ local function validate(dir,catalog,resultDir)
         assignments[r.PhotoID][r.KeywordPath]=true
     end
     local results=set(csv(Paths.child(resultDir,'results.csv'),'SchemaVersion,BatchID,PhotoID,PhotoUUID,Title,Caption,Rating,ReviewCategories,ReviewReasons,ProposedKeywords'),'PhotoID')
+    local assessments={}
+    local assessmentFile=Paths.child(resultDir,'result-assessments.csv')
+    if Files.exists(assessmentFile)=='file' then
+        for _,r in ipairs(csv(assessmentFile,assessment.header)) do
+            local o=assert(original[r.PhotoID],'Assessment photo not in original batch')
+            assert(results[r.PhotoID] and o.Status=='EXPORTED' and r.PhotoUUID==o.PhotoUUID and r.BatchID==batch,'Assessment identity mismatch')
+            assert(not assessments[r.PhotoID],'Duplicate assessment')
+            assessments[r.PhotoID]=assessment.parse(r)
+        end
+        for id in pairs(results) do assert(assessments[id],'Missing AI assessment: '..id) end
+    end
     local additions={}
     for _,r in ipairs(csv(Paths.child(resultDir,'result-keywords.csv'),'PhotoID,KeywordPath')) do
         assert(results[r.PhotoID],'Unknown result assignment photo')
@@ -146,7 +158,8 @@ local function validate(dir,catalog,resultDir)
         end
         assert(r.Title=='' or o.Title=='','Cannot replace title: '..id)
         assert(r.Caption=='' or o.Caption=='','Cannot replace caption: '..id)
-        assert(r.Rating=='' or ((o.Rating=='' or o.Rating=='0') and (r.Rating=='1' or r.Rating=='3' or r.Rating=='5')),'Invalid rating proposal: '..id)
+        assert(r.Rating=='','Native rating proposals no longer supported; return blank Rating: '..id)
+        local oldAssessment=assessment.read(p)
         assert((r.ReviewCategories=='')==(r.ReviewReasons==''),'Review categories/reasons mismatch')
         assert(r.ProposedKeywords=='' or r.ReviewReasons~='','Proposed keywords require review')
         local keys={}
@@ -181,7 +194,7 @@ local function validate(dir,catalog,resultDir)
         end
         table.sort(corrections,function(a,b) return a.path<b.path end)
         local oldLabel,pick,eligible=workflow(p)
-        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections}
+        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment}
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
@@ -218,9 +231,10 @@ function M.run(apply)
             local catalog=App.activeCatalog()
             local plan,batch=validate(dir,catalog,resultDir)
             prefs.lastBatchFolder=dir
-            local count,review,green,protected,reclassified,deferred,removed=0,0,0,0,0,0,0
+            local count,review,green,protected,reclassified,deferred,removed,assessed=0,0,0,0,0,0,0,0
             for _,e in ipairs(plan) do
                 removed=removed+#e.corrections
+                if e.assessment then assessed=assessed+1 end
                 if e.previously then
                     reclassified=reclassified+1
                     if e.result.ReviewReasons~='' then deferred=deferred+1 end
@@ -232,6 +246,7 @@ function M.run(apply)
             local summary=#plan..' photographs; '..count..' keyword additions; '..review..' requiring review.\n'..green..' to label Green; '..protected..' red/rejected labels protected.'
             summary=summary..'\n'..reclassified..' previously classified; existing review decisions retained. '..deferred..' new review proposals on those photos not applied.'
             summary=summary..'\n'..removed..' explicit keyword corrections.'
+            summary=summary..'\n'..assessed..' independent AI assessments; native stars unchanged.'
             if not apply then Dialogs.message(label..' — validation passed',summary,'info'); return end
             if Dialogs.confirm(label..' — apply results?',summary..'\nOnly explicit validated corrections remove existing keywords. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
             local auditPath
@@ -260,6 +275,9 @@ function M.run(apply)
                 -- Reject changes to the result proposals after confirmation.
                 for i,e in ipairs(fresh) do
                     assert(state.same(e.saved,plan[i].saved),'Classification state changed after confirmation')
+                    assert(assessment.same(e.oldAssessment,plan[i].oldAssessment),'AI assessment changed after confirmation')
+                    assert((e.assessment==nil)==(plan[i].assessment==nil),'Assessment plan changed')
+                    if e.assessment then assert(assessment.same(e.assessment,plan[i].assessment),'Assessment plan changed') end
                     assert(e.oldLabel==plan[i].oldLabel and e.pick==plan[i].pick,'Colour label or pick flag changed after confirmation')
                     for k,v in pairs(e.result) do assert(plan[i].result[k]==v,'Results changed') end
                     local a,z={},{}
@@ -276,7 +294,7 @@ function M.run(apply)
                     local p,r=e.photo,e.result
                     if r.Title~='' then p:setRawMetadata('title',r.Title) end
                     if r.Caption~='' then p:setRawMetadata('caption',r.Caption) end
-                    if r.Rating~='' then p:setRawMetadata('rating',tonumber(r.Rating)) end
+                    if e.assessment then assessment.write(p,e.assessment,os.date('%Y-%m-%d')) end
                     for _,k in ipairs(e.keys) do p:addKeyword(k) end
                     for _,c in ipairs(e.corrections) do p:removeKeyword(c.old) end
                     if not e.previously then
@@ -305,6 +323,12 @@ function M.run(apply)
                 summary=summary..'\nCorrection audit: '..auditPath
             end
             local collectionOK,collectionErr=Tasks.pcall(function()
+                for _,e in ipairs(plan) do
+                    if e.assessment then
+                        local stored=assessment.read(e.photo)
+                        for k,v in pairs(e.assessment) do assert(stored[k]==v,'AI assessment verification failed: '..k) end
+                    end
+                end
                 local photos={}
                 for _,e in ipairs(plan) do
                     assert(e.photo:getPropertyForPlugin(_PLUGIN,'classifiedBatch')==batch,'Imported batch marker missing')
