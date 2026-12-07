@@ -2,6 +2,7 @@ return {
  title='Photo Shoot Agent',
  id='shootAgentReview',
  items={
+  { 'com.nikkh.lr-photo-shoot-agent.aiEnrichmentVersion' },
   'com.adobe.filename','com.adobe.title','com.adobe.caption',
   { 'com.nikkh.lr-photo-shoot-agent.reviewStatus' },
   { 'com.nikkh.lr-photo-shoot-agent.reviewCategories' },
