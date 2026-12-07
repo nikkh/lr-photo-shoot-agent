@@ -5,6 +5,7 @@ local Context=import 'LrFunctionContext'
 local Tasks=import 'LrTasks'
 local Paths=import 'LrPathUtils'
 local commands={
+    {title='Keywords — Retire production keyword assignments',value='RetireProductionKeywords.lua'},
     {title='Recovery — Restore Previous Metadata',value='RestoreMetadata.lua'},
     {title='Diagnostics — Validate classification results (without applying)',value='ValidateResults.lua'},
     {title='Diagnostics — Export metadata audit',value='Audit.lua'},
