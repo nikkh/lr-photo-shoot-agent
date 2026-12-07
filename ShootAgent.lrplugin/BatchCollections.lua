@@ -5,6 +5,7 @@ local Paths=import 'LrPathUtils'
 local Files=import 'LrFileUtils'
 local prefs=import 'LrPrefs'.prefsForPlugin()
 local M={}
+local state=dofile(Paths.child(_PLUGIN.path,'ClassificationState.lua'))
 local setName='Shoot Classification Batches'
 local function gate(catalog,title,fn)
     local ran=false
@@ -59,7 +60,7 @@ function M.ensure(catalog,groups,dates)
                 if n==oldName or n==name or (suffix and suffix:lower()==short:lower()) then
                     assert(not c:isSmartCollection(),'Batch collection conflicts with Smart Collection')
                     for _,p in ipairs(c:getPhotos()) do
-                        assert(p:getPropertyForPlugin(_PLUGIN,'classifiedBatch')==batch,'Batch collection identity conflict: '..n)
+                        assert(state.contains(p,batch),'Batch collection identity conflict: '..n)
                     end
                     assert(not found,'Duplicate batch collection'); found=c
                 end
@@ -83,7 +84,7 @@ function M.ensure(catalog,groups,dates)
             local seen,add={},{}
             for _,p in ipairs(collection:getPhotos()) do seen[p.localIdentifier]=true end
             for _,p in ipairs(photos) do
-                assert(p:getPropertyForPlugin(_PLUGIN,'classifiedBatch')==batch,'Photo batch identity changed')
+                assert(state.contains(p,batch),'Photo batch identity changed')
                 if not seen[p.localIdentifier] then add[#add+1]=p end
             end
             return add
@@ -108,8 +109,7 @@ function M.rebuild()
             local catalog=App.activeCatalog()
             local groups,n,photos={},0,0
             for i,p in ipairs(catalog:getAllPhotos()) do
-                local batch=p:getPropertyForPlugin(_PLUGIN,'classifiedBatch')
-                if batch and batch~='' then
+                for batch in pairs(state.history(state.read(p))) do
                     if not groups[batch] then groups[batch]={}; n=n+1 end
                     table.insert(groups[batch],p); photos=photos+1
                 end
@@ -136,7 +136,7 @@ function M.rebuild()
             local dated=0
             for _ in pairs(dates) do dated=dated+1 end
             if Dialogs.confirm(label..' — restore batch collections?',
-                n..' batches; '..photos..' photographs. '..dated..' export timestamps recovered. Rename matching collections, create missing collections and add missing members. No photo metadata changes.',
+                n..' batches; '..photos..' photograph-batch memberships. '..dated..' export timestamps recovered. Rename matching collections, create missing collections and add missing members. No photo metadata changes.',
                 'Restore','Cancel')~='ok' then return end
             local count=M.ensure(catalog,groups,dates)
             Dialogs.message(label..' — collections verified',count..' batch collections.','info')
