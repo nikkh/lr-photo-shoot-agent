@@ -109,6 +109,34 @@ function M.reconcile(records, resolutions, incomingKeys, present, batch, date, g
     end
     return count
 end
+-- Only the exact, single-field legacy placeholder warning is eligible.
+function M.placeholderField(r)
+    if r.status~='Open' or r.category~='Metadata conflict' or r.proposed~='' or r.incorrect~='' then return nil end
+    local reason=r.reason:lower()
+    if reason:find('[\r\n]') then return nil end
+    for _,field in ipairs({'caption','title'}) do
+        if reason=='existing '..field..' is the literal placeholder default; current importer preserves non-empty '..field..'s.' then return field end
+    end
+end
+function M.isRealText(field,value)
+    local t=(value or ''):match('^%s*(.-)%s*$'):lower()
+    return t~='' and t~='default' and t~='olympus digital camera' and t~=field
+end
+function M.closePlaceholders(records,text,date,batch)
+    local count=0
+    for _,r in ipairs(records) do
+        local field=M.placeholderField(r)
+        if field and M.isRealText(field,text[field]) then
+            r.status='Auto resolved'
+            r.decisionDate=date
+            if batch then r.lastBatch=batch end
+            local event=date..' | Placeholder no longer present in '..field..': '..text[field]
+            r.resolutionEvidence=(r.resolutionEvidence and r.resolutionEvidence~='' and r.resolutionEvidence..'\n\n' or '')..event
+            count=count+1
+        end
+    end
+    return count
+end
 function M.summary(records)
     local categories,reasons,proposed={}, {}, {}
     local seen={}
