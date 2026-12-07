@@ -44,7 +44,7 @@ end
 local function str(v) return v==nil and '' or tostring(v) end
 -- Standard Lightroom label set; never alter a rejected or red record.
 local function workflow(p)
-    local label=str(p:getRawMetadata('label'))
+    local label=str(p:getRawMetadata('colorNameForLabel')):lower()
     local pick=p:getRawMetadata('pickStatus')
     assert(pick==-1 or pick==0 or pick==1,'Cannot determine pick status')
     return label,pick,pick~=-1 and label:lower()~='red'
@@ -176,7 +176,7 @@ function M.run(apply)
             local count,review,green,protected=0,0,0,0
             for _,e in ipairs(plan) do
                 if not e.eligible then protected=protected+1
-                elseif e.oldLabel~='Green' then green=green+1 end
+                elseif e.oldLabel~='green' then green=green+1 end
             end
             for _,e in ipairs(plan) do count=count+#e.keys; if e.result.ReviewReasons~='' then review=review+1 end end
             local summary=#plan..' photographs; '..count..' keyword additions; '..review..' requiring review.\n'..green..' to label Green; '..protected..' red/rejected labels protected.'
@@ -205,7 +205,7 @@ function M.run(apply)
                     p:setPropertyForPlugin(_PLUGIN,'reviewReasons',r.ReviewReasons)
                     p:setPropertyForPlugin(_PLUGIN,'proposedKeywords',r.ProposedKeywords)
                     p:setPropertyForPlugin(_PLUGIN,'classifiedBatch',batch)
-                    if e.eligible and e.oldLabel~='Green' then p:setRawMetadata('label','Green') end
+                    if e.eligible and e.oldLabel~='green' then p:setRawMetadata('colorNameForLabel','green') end
                 end
             end)
             assert(result=='executed' or result==nil,'Write gate did not execute')
