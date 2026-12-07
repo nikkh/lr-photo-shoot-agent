@@ -97,6 +97,7 @@ Tasks.startAsyncTask(function()
             local manifest=open('manifest.csv')
             row(manifest,{'Key','Value'})
             for _,r in ipairs({{'SchemaVersion','1'},{'PluginVersion',version},{'BatchID',batch},{'SelectedCount',#photos},{'PreviewMaxEdge',1600},{'Mode','auto'}}) do row(manifest,r) end
+            row(manifest,{'AssessmentRubric','pilot-1'})
             row(manifest,{'LocationContextMode',locationMode})
             row(manifest,{'SharedLocalityForMissingGPS',sharedLocality})
             row(manifest,{'PreflightWithGPS',withGPS})
@@ -130,6 +131,11 @@ Tasks.startAsyncTask(function()
             local stateHeader={'PhotoID'}
             for _,k in ipairs(state.fields) do stateHeader[#stateHeader+1]=k end
             row(stateFile,stateHeader)
+            local assessment=dofile(Paths.child(_PLUGIN.path,'Assessment.lua'))
+            local assessmentFile=open('assessment-state.csv')
+            local assessmentHeader={'PhotoID'}
+            for _,k in ipairs(assessment.fields) do assessmentHeader[#assessmentHeader+1]=k end
+            row(assessmentFile,assessmentHeader)
             local metadata=open('metadata.csv')
             local assignments=open('assignments.csv')
             local errors=open('errors.csv')
@@ -220,6 +226,10 @@ Tasks.startAsyncTask(function()
                 local stateRow={id}
                 for _,k in ipairs(state.fields) do stateRow[#stateRow+1]=saved[k] end
                 row(stateFile,stateRow)
+                local priorAssessment=assessment.read(p)
+                local assessmentRow={id}
+                for _,k in ipairs(assessment.fields) do assessmentRow[#assessmentRow+1]=priorAssessment[k] end
+                row(assessmentFile,assessmentRow)
                 local assigned={}
                 for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
                     local path=byId[k.localIdentifier]
@@ -231,7 +241,7 @@ Tasks.startAsyncTask(function()
             check()
             row(manifest,{'ExportedCount',exported}); row(manifest,{'SkippedCount',skipped})
             row(manifest,{'OptionalMetadataErrors',optionalErrors})
-            for _,f in ipairs({manifest,metadata,assignments,keywords,errors,stateFile}) do assert(f:flush()) end
+            for _,f in ipairs({manifest,metadata,assignments,keywords,errors,stateFile,assessmentFile}) do assert(f:flush()) end
             -- Delete only the dedicated render scratch directory; never a source path.
             assert(Files.delete(scratch),'Cannot remove temporary render directory; batch incomplete')
             local marker=assert(io.open(Paths.child(dir,'COMPLETE.txt'),'wb'))
