@@ -5,6 +5,7 @@ local Paths=import 'LrPathUtils'
 local M={}
 local issues=dofile(Paths.child(_PLUGIN.path,'ReviewIssues.lua'))
 local genrePolicy=dofile(Paths.child(_PLUGIN.path,'GenrePolicy.lua'))
+local recovery=dofile(Paths.child(_PLUGIN.path,'RecoveryJournal.lua'))
 local fields={'reviewStatus','reviewCategories','reviewReasons','proposedKeywords','classifiedBatch','reviewIssueLedger'}
 local function read(p)
     local r={}
@@ -248,6 +249,7 @@ local function individual(catalog,label)
     row({'PhotoID','PhotoUUID','IssueKey','Decision','Category','Reason','ProposedKeyword','IncorrectKeyword','ProposedPreviouslyAssigned','IncorrectPreviouslyAssigned','CreateKeyword','PriorLedger','Date','TextField','OriginalText','ReplacementText'})
     row({p.localIdentifier,p:getRawMetadata('uuid'),chosen.key,decision,chosen.category,chosen.reason,chosen.proposed,chosen.incorrect,newAssigned,oldAssigned,create,original.reviewIssueLedger,os.date('%Y-%m-%d %H:%M:%S'),textField or '',textOriginal or '',textReplacement or ''})
     assert(file:close())
+    local journal=recovery.prepare(root,{p},'Individual review decision')
     if create then
         writeGate(catalog,'Create approved review keyword',function()
             verify()
@@ -259,6 +261,7 @@ local function individual(catalog,label)
         newId=new.localIdentifier
     end
     writeGate(catalog,'Resolve individual Shoot Agent issue',function()
+        recovery.verifyBefore(journal)
         verify()
         if decision=='Approved' then
             local k=assert(lookup(catalog,chosen.proposed),'Approved keyword missing')
@@ -285,6 +288,7 @@ local function individual(catalog,label)
     end
     local marker=assert(io.open(auditPath..'.applied','wb'))
     assert(marker:write('Verified individual decision\n')); assert(marker:close())
+    recovery.finish(journal)
     -- Verified success is silent; audit and queue remain available.
 end
 function M.run(mode)
@@ -385,7 +389,7 @@ function M.run(mode)
                     'Only use after checking and manually correcting every issue in the Metadata panel. No keywords will be created or removed.'
             else error('Unknown review operation') end
             if Dialogs.confirm(label..' — '..mode..' review?',summary,'Confirm','Cancel')~='ok' then return end
-            local auditPath
+            local auditPath,journal
             if mode=='approve' or mode=='decline' then
                 local Files=import 'LrFileUtils'
                 local UUID=import 'LrUUID'
@@ -415,6 +419,9 @@ function M.run(mode)
                     end
                 end
                 assert(file:close())
+                local targets={}
+                for _,r in ipairs(records) do targets[#targets+1]=r.photo end
+                journal=recovery.prepare(root,targets,'Shared review '..mode)
             end
             -- Lightroom cannot expose a new keyword's attributes or localIdentifier
             -- until the write transaction that created it has committed.
@@ -435,6 +442,7 @@ function M.run(mode)
                 approved=assert(lookup(catalog,shared),'Approved keyword missing after creation')
             end
             writeGate(catalog,'Resolve Shoot Agent review',function()
+                if journal then recovery.verifyBefore(journal) end
                 for _,r in ipairs(records) do assert(same(read(r.photo),r.original),'Review changed since confirmation') end
                 local k
                 if mode=='approve' then
@@ -474,6 +482,7 @@ function M.run(mode)
                 local marker=assert(io.open(auditPath..'.applied','wb'))
                 assert(marker:write('Verified shared decision\n')); assert(marker:close())
             end
+            if journal then recovery.finish(journal) end
             -- Verified success is silent.
         end)
         if not ok then Dialogs.message(label..' — review operation failed',tostring(err),'critical') end
