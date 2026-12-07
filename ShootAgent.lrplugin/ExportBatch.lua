@@ -97,7 +97,7 @@ Tasks.startAsyncTask(function()
             local manifest=open('manifest.csv')
             row(manifest,{'Key','Value'})
             for _,r in ipairs({{'SchemaVersion','1'},{'PluginVersion',version},{'BatchID',batch},{'SelectedCount',#photos},{'PreviewMaxEdge',1600},{'Mode','auto'}}) do row(manifest,r) end
-            row(manifest,{'AssessmentRubric','pilot-1'})
+            row(manifest,{'AssessmentRubric','pilot-2'})
             row(manifest,{'LocationContextMode',locationMode})
             row(manifest,{'SharedLocalityForMissingGPS',sharedLocality})
             row(manifest,{'PreflightWithGPS',withGPS})
