@@ -1,5 +1,5 @@
 -- Approved target paths; parent-first. Legacy mappings are advisory only.
-return {
+local spec={
  paths = {
   "~CONTEXT",
   "~PHOTOGRAPHY",
@@ -162,3 +162,11 @@ return {
   {"~ATTRIBUTE|~Characteristic|record shot", "", "REVIEW"},
  }
 }
+local policy=dofile(import('LrPathUtils').child(_PLUGIN.path,'EnrichmentPolicy.lua'))
+local paths={}
+for _,path in ipairs(spec.paths) do if not policy.retired(path) then paths[#paths+1]=path end end
+paths[#paths+1]='~ATTRIBUTE'
+paths[#paths+1]='~ATTRIBUTE|~Characteristic'
+for _,name in ipairs(policy.characteristics) do paths[#paths+1]='~ATTRIBUTE|~Characteristic|'..name end
+spec.paths=paths
+return spec
