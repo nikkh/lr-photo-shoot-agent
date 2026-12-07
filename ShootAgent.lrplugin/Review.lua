@@ -124,17 +124,27 @@ local function individual(catalog,label)
     local Binding=import 'LrBinding'
     local Context=import 'LrFunctionContext'
     local chosen,decision,textField,textOriginal,textReplacement
-    Context.callWithContext('Choose review issue',function(context)
+    Context.callWithContext('Choose review issue and action',function(context)
         local props=Binding.makePropertyTable(context)
         local f=Views.osFactory()
         props.key=items[1].value
         props.detail=''
+        -- All menu entries remain stable; invalid actions are rejected before any write.
+        local actions={
+            {title='Approve keyword proposal / replacement',value='Approved'},
+            {title='Decline proposal / retain existing metadata',value='Declined'},
+            {title='Mark this issue manually resolved',value='Resolved'},
+            {title='Replace title or caption with my wording',value='EditText'},
+        }
         local function refresh()
             local r=byKey[props.key]
-            if r then
-                props.detail=r.reason..'\n\nProposed keyword: '..(r.proposed~='' and r.proposed or '(none)')..
-                    '\nIncorrect keyword: '..(r.incorrect~='' and r.incorrect or '(none)')
-            end
+            if not r then return end
+            local canApprove=r.proposed~='' and (not r.key:match('^legacy%-') or
+                (r.category=='New keyword' and #lines(r.proposed)==1 and r.incorrect==''))
+            if canApprove then canApprove=pcall(validateTarget,r.proposed) end
+            props.detail=r.reason..'\n\nProposed keyword: '..(r.proposed~='' and r.proposed or '(none)')..
+                '\nIncorrect keyword: '..(r.incorrect~='' and r.incorrect or '(none)')
+            props.decision=canApprove and 'Approved' or 'Resolved'
         end
         props:addObserver('key',refresh)
         refresh()
@@ -144,44 +154,21 @@ local function individual(catalog,label)
                 bind_to_object=props,spacing=f:control_spacing(),
                 f:static_text{title=p:getFormattedMetadata('fileName') or ''},
                 f:popup_menu{items=items,value=Views.bind('key'),width_in_chars=55},
-                f:static_text{title=Views.bind('detail'),width_in_chars=65,height_in_lines=12},
-            },actionVerb='Continue',
-        }
-        if result~='ok' then return end
-        chosen=byKey[props.key]
-    end)
-    if not chosen then return end
-    Context.callWithContext('Choose review decision',function(context)
-        local props=Binding.makePropertyTable(context)
-        local f=Views.osFactory()
-        local actions={}
-        if chosen.proposed~='' and not chosen.key:match('^legacy%-') then
-            actions[#actions+1]={title='Approve keyword proposal',value='Approved'}
-        elseif chosen.category=='New keyword' and #lines(chosen.proposed)==1 and chosen.incorrect=='' then
-            actions[#actions+1]={title='Approve keyword proposal',value='Approved'}
-        end
-        actions[#actions+1]={title='Decline this issue / proposal',value='Declined'}
-        actions[#actions+1]={title='Mark this issue manually resolved',value='Resolved'}
-        local candidateField=issues.placeholderField(chosen)
-        if candidateField then
-            actions[#actions+1]={title='Replace '..candidateField..' with my wording',value='EditText'}
-            actions[#actions+1]={title='Retain existing '..candidateField,value='Declined'}
-        end
-        props.decision=actions[1].value=='Approved' and 'Approved' or 'Resolved'
-        local result=Dialogs.presentModalDialog{
-            title=label..' — choose decision',
-            contents=f:column{
-                bind_to_object=props,spacing=f:control_spacing(),
-                f:static_text{title=chosen.category},
-                f:popup_menu{items=actions,value=Views.bind('decision'),width_in_chars=48},
+                f:static_text{title=Views.bind('detail'),width_in_chars=65,height_in_lines=10},
+                f:popup_menu{items=actions,value=Views.bind('decision'),width_in_chars=55},
                 f:static_text{title='Only the selected issue will be closed. Other issues remain open.'},
             },actionVerb='Continue',
         }
-        if result=='ok' then decision=props.decision end
+        if result=='ok' then chosen=byKey[props.key]; decision=props.decision end
     end)
+    if decision=='Approved' then
+        assert(chosen.proposed~='' and (not chosen.key:match('^legacy%-') or
+            (chosen.category=='New keyword' and #lines(chosen.proposed)==1 and chosen.incorrect=='')),
+            'This issue has no individually approvable keyword proposal')
+    end
     if not decision then return end
     if decision=='EditText' then
-        textField=assert(issues.placeholderField(chosen))
+        textField=assert(issues.placeholderField(chosen),'This issue does not identify a supported title or caption field')
         textOriginal=textOf(p)[textField]
         Context.callWithContext('Edit descriptive metadata',function(context)
             local props=Binding.makePropertyTable(context)
