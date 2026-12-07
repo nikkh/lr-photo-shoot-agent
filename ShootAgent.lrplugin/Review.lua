@@ -299,23 +299,23 @@ function M.run(mode)
             label=string.format('Photo Shoot Agent %d.%d.%d.%d',v.major,v.minor,v.revision,v.build)
             local catalog=App.activeCatalog()
             if mode=='queue' then
-                local name='Photo Shoot Agent - Review Queue'
-                local collection
-                for _,c in ipairs(catalog:getChildCollections()) do
-                    if c:getName()==name then collection=c; break end
-                end
+                local layout=dofile(Paths.child(_PLUGIN.path,'CollectionLayout.lua'))
+                local parent=layout.group(catalog,'Review')
+                local name=parent and 'Outstanding Issues' or 'Photo Shoot Agent - Review Queue'
+                local collection=layout.find(parent or catalog,name,false)
                 if collection then
-                    assert(collection:isSmartCollection(),'Existing collection has the queue name; rename it manually')
+                    assert(collection:isSmartCollection(),'Review queue name conflict')
                 else
                     if Dialogs.confirm(label..' — create review queue?',
                         'Create a Smart Collection for outstanding reviews. No photo metadata will change.',
                         'Create','Cancel')~='ok' then return end
                     writeGate(catalog,'Create Shoot Agent review queue',function()
-                        collection=assert(catalog:createSmartCollection(name,{
+                        assert(catalog:createSmartCollection(name,{
                             combine='intersect',
                             {criteria='sdktext:com.nikkh.lr-photo-shoot-agent.reviewStatus',operation='all',value='Review required'}
-                        },nil,false),'Unable to create queue')
+                        },parent,false),'Unable to create queue')
                     end)
+                    collection=assert(layout.find(parent or catalog,name,false),'Review queue missing')
                 end
                 catalog:setActiveSources({collection})
                 return
