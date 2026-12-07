@@ -223,6 +223,24 @@ local function validate(dir,catalog,resultDir)
     for path in pairs(exported) do
         if exact[path] and genrePolicy.allowed(path) then approved[path]=true end
     end
+    local auto=dofile(Paths.child(_PLUGIN.path,'AutoAttributes.lua'))
+    local automatic,autoSeen={},{}
+    local autoFile=Paths.child(resultDir,'result-auto-attributes.csv')
+    if Files.exists(autoFile)=='file' then
+        assert(manifest.AutoAttributeSchema and manifest.AutoAttributeSchema.Value=='1','Fresh auto-attribute export required')
+        for _,r in ipairs(csv(autoFile,auto.header)) do
+            local o=assert(original[r.PhotoID],'Unknown automatic attribute photo')
+            assert(results[r.PhotoID] and o.Status=='EXPORTED' and r.PhotoUUID==o.PhotoUUID and r.BatchID==batch,'Automatic attribute identity mismatch')
+            assert(#r.KeywordPath<=512 and r.KeywordPath:match('^~ATTRIBUTE|~[^|]+|[^|]+$') and policy.assignable(r.KeywordPath),'Invalid automatic attribute path')
+            assert(r.Confidence=='High' or r.Confidence=='Uncertain','Invalid confidence')
+            assert(r.Evidence:match('%S') and #r.Evidence<=1024 and not r.Evidence:find('%z'),'Evidence required')
+            autoSeen[r.PhotoID]=autoSeen[r.PhotoID] or {}
+            assert(not autoSeen[r.PhotoID][r.KeywordPath],'Duplicate automatic attribute')
+            autoSeen[r.PhotoID][r.KeywordPath]=true
+            automatic[r.PhotoID]=automatic[r.PhotoID] or {}
+            automatic[r.PhotoID][#automatic[r.PhotoID]+1]=r
+        end
+    end
     local photos={}
     for _,p in ipairs(catalog:getAllPhotos()) do photos[tostring(p.localIdentifier)]=p end
     local plan={}
@@ -282,7 +300,29 @@ local function validate(dir,catalog,resultDir)
         elseif r.ReviewReasons~='' then
             incoming={issues.legacy('legacy-incoming:'..batch,r.ReviewCategories,r.ReviewReasons,r.ProposedKeywords,batch)}
         end
-        local reviewRecords,addedIssues,suppressedIssues=issues.merge(issues.load(p,saved),incoming,batch)
+        local oldRecords=issues.load(p,saved)
+        local autoPaths={}
+        for _,a in ipairs(automatic[id] or {}) do
+            local target,decision=auto.decide(a.KeywordPath,a.Confidence,exact,exported)
+            local blocked=false
+            for _,old in ipairs(oldRecords) do
+                if old.proposed==a.KeywordPath and (old.status=='Declined' or old.status=='Open') then blocked=true end
+            end
+            for _,issue in ipairs(incoming) do if issue.proposed==a.KeywordPath then blocked=true end end
+            if not blocked then
+                if target then
+                    if not current[target] and not (additions[id] or {})[target] then
+                        autoPaths[target]={decision=decision,evidence=a.Evidence,parent=exact[target:match('^(.*)|[^|]+$')]}
+                    end
+                else
+                    local key='auto-attribute:'..a.KeywordPath:gsub('[^%w_.:%-]','_')
+                    local duplicate=false
+                    for _,old in ipairs(incoming) do if old.key==key then duplicate=true end end
+                    if not duplicate then incoming[#incoming+1]=issues.legacy(key,'New keyword',decision..': '..a.Evidence,a.KeywordPath,batch) end
+                end
+            end
+        end
+        local reviewRecords,addedIssues,suppressedIssues=issues.merge(oldRecords,incoming,batch)
         local existingIssueKeys={}
         for _,issue in ipairs(issues.load(p,saved)) do existingIssueKeys[issue.key]=true end
         local keys={}
@@ -323,6 +363,7 @@ local function validate(dir,catalog,resultDir)
             corrections[#corrections+1]={old=exact[path],new=exact[change.ReplacementPath],path=path,replacement=change.ReplacementPath,reason=change.Reason}
         end
         table.sort(corrections,function(a,b) return a.path<b.path end)
+        for path in pairs(autoPaths) do assert(not (removals[id] or {})[path],'Cannot remove automatic attribute') end
         local finalKeywords={}
         for path in pairs(current) do finalKeywords[path]=true end
         for path in pairs(additions[id] or {}) do finalKeywords[path]=true end
@@ -347,7 +388,7 @@ local function validate(dir,catalog,resultDir)
         autoResolved=autoResolved+issues.closeObsoleteGenres(reviewRecords,finalKeywords,os.date('%Y-%m-%d'),batch)
         local reviewSummary=issues.summary(reviewRecords)
         local oldLabel,pick,eligible=workflow(p)
-        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
+        plan[#plan+1]={photo=p,result=r,keys=keys,autoPaths=autoPaths,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
@@ -407,8 +448,26 @@ function M.run(apply)
             summary=summary..'\n'..removed..' explicit keyword corrections.'
             summary=summary..'\n'..assessed..' independent AI assessments; native stars unchanged.'
             summary=summary..'\n'..textCount..' explicit title/caption corrections.'
+            local autoTotal=0
+            for _,e in ipairs(plan) do for _ in pairs(e.autoPaths) do autoTotal=autoTotal+1 end end
+            summary=summary..'\n'..autoTotal..' automatic attribute assignments (may create controlled keywords).'
             if not apply then Dialogs.message(label..' — validation passed',summary,'info'); return end
             if Dialogs.confirm(label..' — apply results?',summary..'\nOnly explicit validated corrections remove keywords or replace existing text. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
+            local autoAudit
+            local autoCount=0
+            for _,e in ipairs(plan) do for _ in pairs(e.autoPaths) do autoCount=autoCount+1 end end
+            if autoCount>0 then
+                autoAudit=Paths.child(dir,'auto-attributes-'..(import 'LrUUID').generateUUID()..'.csv')
+                local file=assert(io.open(autoAudit,'wb'))
+                local function row(values)
+                    local out={}
+                    for i,v in ipairs(values) do out[i]='"'..tostring(v):gsub('"','""')..'"' end
+                    assert(file:write(table.concat(out,',')..'\n'))
+                end
+                row({'BatchID','PhotoID','KeywordPath','Decision','Evidence'})
+                for _,e in ipairs(plan) do for path,a in pairs(e.autoPaths) do row({batch,e.result.PhotoID,path,a.decision,a.evidence}) end end
+                assert(file:close())
+            end
             local auditPath
             if removed>0 then
                 local UUID=import 'LrUUID'
@@ -473,14 +532,29 @@ function M.run(apply)
                         assert((a==nil)==(b==nil),'Text correction plan changed')
                         if a then for k,v in pairs(a) do assert(b[k]==v,'Text correction plan changed') end end
                     end
+                    assert(signature(e.autoPaths)==signature(plan[i].autoPaths),'Automatic attribute plan changed')
+                    for path,a in pairs(e.autoPaths) do
+                        local old=plan[i].autoPaths[path]
+                        assert(a.decision==old.decision and a.evidence==old.evidence and a.parent.localIdentifier==old.parent.localIdentifier,'Automatic attribute evidence or parent changed')
+                    end
                     assert(#e.corrections==#plan[i].corrections,'Correction plan changed')
                     for j,c in ipairs(e.corrections) do
                         local old=plan[i].corrections[j]
                         assert(c.path==old.path and c.replacement==old.replacement and c.reason==old.reason and c.old.localIdentifier==old.old.localIdentifier and c.new.localIdentifier==old.new.localIdentifier,'Correction plan changed')
                     end
                 end
+                local created={}
                 for _,e in ipairs(fresh) do
                     local p,r=e.photo,e.result
+                    for path,a in pairs(e.autoPaths) do
+                        local k=created[path]
+                        if not k then
+                            local name=path:match('[^|]+$')
+                            k=assert(catalog:createKeyword(name,{},true,a.parent,true),'Cannot obtain automatic attribute')
+                            created[path]=k
+                        end
+                        p:addKeyword(k)
+                    end
                     if r.Title~='' then p:setRawMetadata('title',r.Title) end
                     if r.Caption~='' then p:setRawMetadata('caption',r.Caption) end
                     for field,c in pairs(e.textCorrections) do p:setRawMetadata(field:lower(),c.ReplacementText) end
@@ -544,6 +618,20 @@ function M.run(apply)
                         local stored=assessment.read(e.photo)
                         for k,v in pairs(e.assessment) do assert(stored[k]==v,'AI assessment verification failed: '..k) end
                     end
+                end
+                if autoAudit then
+                    for _,e in ipairs(plan) do
+                        local present={}
+                        for _,k in ipairs(e.photo:getRawMetadata('keywords') or {}) do
+                            local parent=k:getParent()
+                            local root=parent and parent:getParent()
+                            if root then present[root:getName()..'|'..parent:getName()..'|'..k:getName()]=true end
+                        end
+                        for path in pairs(e.autoPaths) do assert(present[path],'Automatic attribute verification failed: '..path) end
+                    end
+                    local marker=assert(io.open(autoAudit..'.applied','wb'))
+                    assert(marker:write(batch..'\n')); assert(marker:close())
+                    summary=summary..'\n'..autoCount..' automatic attribute assignments; audit: '..autoAudit
                 end
                 recovery.finish(journal)
                 local photos={}
