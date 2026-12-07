@@ -1,3 +1,5 @@
+local layout=dofile(import('LrPathUtils').child(_PLUGIN.path,'CollectionLayout.lua'))
+local Paths=import 'LrPathUtils'
 local Tasks=import 'LrTasks'
 local App=import 'LrApplication'
 local Dialogs=import 'LrDialogs'
@@ -11,20 +13,11 @@ local defs={
     {'01 - Awaiting Assessment',desc(rule('pick','==',0))},
     {'02 - Awaiting Development',desc(rule('pick','==',1),rule('labelColor','==','none'))},
     {'03 - Awaiting Classification',desc(rule('labelColor','==',2),rule('pick','!=',-1),rule('fileFormat','!=','VIDEO'))},
-    {'04 - Ready for Use',desc(rule('pick','==',1),rule('labelColor','==',3))},
+    {'04 - Ready for Use',desc(rule('pick','==',1),rule('labelColor','==',3),rule('sdktext:com.nikkh.lr-photo-shoot-agent.reviewStatus','all','Complete'))},
     {'05 - Rejected',desc(rule('pick','==',-1),rule('labelColor','!=',1))},
     {'06 - To Delete',desc(rule('pick','==',-1),rule('labelColor','==',1))},
 }
-local function findSet(catalog)
-    local found
-    for _,s in ipairs(catalog:getChildCollectionSets()) do
-        if s:getName()=='Workflow' then assert(not found,'Duplicate Workflow set'); found=s end
-    end
-    for _,c in ipairs(catalog:getChildCollections()) do
-        assert(c:getName()~='Workflow','Workflow name conflicts with a collection')
-    end
-    return found
-end
+local function findSet(catalog) return layout.group(catalog,'Workflow') end
 local function same(a,b)
     if type(a)~=type(b) then return false end
     if type(a)~='table' then return a==b end
@@ -64,7 +57,7 @@ Tasks.startAsyncTask(function()
         if Dialogs.confirm('Configure Workflow Smart Collections?',missing..' new collections will be created. Existing collections and photographic metadata will not be changed.','Create','Cancel')~='ok' then return end
         if not parent then
             catalog:withWriteAccessDo('Create Workflow set',function()
-                if not findSet(catalog) then assert(catalog:createCollectionSet('Workflow',nil,false)) end
+                if not findSet(catalog) then assert(catalog:createCollectionSet(select(2,layout.destination(catalog,'Workflow')),layout.destination(catalog,'Workflow'),false)) end
             end)
             parent=assert(findSet(catalog),'Workflow set not created')
         end
