@@ -4,6 +4,7 @@ local Dialogs=import 'LrDialogs'
 local Paths=import 'LrPathUtils'
 local M={}
 local issues=dofile(Paths.child(_PLUGIN.path,'ReviewIssues.lua'))
+local genrePolicy=dofile(Paths.child(_PLUGIN.path,'GenrePolicy.lua'))
 local fields={'reviewStatus','reviewCategories','reviewReasons','proposedKeywords','classifiedBatch','reviewIssueLedger'}
 local function read(p)
     local r={}
@@ -26,7 +27,7 @@ local function pathParts(path)
         and path:sub(1,1)~='|' and path:sub(-1)~='|','Invalid proposed path')
     local parts={}
     for part in path:gmatch('[^|]+') do parts[#parts+1]=part end
-    assert(#parts>=3 and (parts[1]=='~WHAT' or parts[1]=='~ATTRIBUTE'),'Only subject/attribute proposals supported')
+    assert(#parts>=3 and (parts[1]=='~WHAT' or parts[1]=='~ATTRIBUTE' or (parts[1]=='~PHOTOGRAPHY' and parts[2]=='~Genre')),'Only subject, attribute and genre proposals supported')
     for i=2,#parts do
         local name=parts[i]
         assert(name:match('%S') and name~='~WHO' and name~='~Pets' and name~='~Relationship'
@@ -34,6 +35,10 @@ local function pathParts(path)
     end
     assert(parts[#parts]:sub(1,1)~='~','Cannot assign an organisational keyword')
     return parts
+end
+local function validateTarget(path)
+    pathParts(path)
+    if path:match('^~PHOTOGRAPHY|') then assert(genrePolicy.allowed(path),'Retired or invalid genre target') end
 end
 local function lookup(catalog,path)
     local parts=pathParts(path)
@@ -99,7 +104,7 @@ local function cleanup(catalog,label)
             assert((e.p:getPropertyForPlugin(_PLUGIN,k) or '')==expected[k],'Review summary verification failed')
         end
     end
-    Dialogs.message(label,'Closed '..count..' obsolete placeholder reviews. Existing descriptive metadata unchanged.','info')
+    -- Verified success is silent.
 end
 local function individual(catalog,label)
     local selected=catalog:getTargetPhotos()
@@ -162,7 +167,7 @@ local function individual(catalog,label)
             actions[#actions+1]={title='Replace '..candidateField..' with my wording',value='EditText'}
             actions[#actions+1]={title='Retain existing '..candidateField,value='Declined'}
         end
-        props.decision='Resolved'
+        props.decision=actions[1].value=='Approved' and 'Approved' or 'Resolved'
         local result=Dialogs.presentModalDialog{
             title=label..' — choose decision',
             contents=f:column{
@@ -201,7 +206,7 @@ local function individual(catalog,label)
     local oldAssigned,newAssigned=false,false
     local summary=decision..': '..chosen.category..'\n\n'..chosen.reason
     if decision=='Approved' then
-        pathParts(chosen.proposed)
+        validateTarget(chosen.proposed)
         new=lookup(catalog,chosen.proposed)
         create=not new
         newId=new and new.localIdentifier
@@ -293,7 +298,7 @@ local function individual(catalog,label)
     end
     local marker=assert(io.open(auditPath..'.applied','wb'))
     assert(marker:write('Verified individual decision\n')); assert(marker:close())
-    Dialogs.message(label..' — issue resolved',decision..'. '..expected.open..' outstanding issues remain.\nAudit: '..auditPath,'info')
+    -- Verified success is silent; audit and queue remain available.
 end
 function M.run(mode)
     Tasks.startAsyncTask(function()
@@ -330,36 +335,62 @@ function M.run(mode)
             assert(#selected>0,'Select photographs first')
             local records={}
             local shared
+            local common
+            local function eligible(issue)
+                if issue.status~='Open' or issue.incorrect~='' or #lines(issue.proposed)~=1 then return false end
+                if issue.key:match('^legacy%-') and (issue.category~='New keyword' or #lines(issue.reason)~=1) then return false end
+                return pcall(validateTarget,issue.proposed)
+            end
             for _,p in ipairs(selected) do
                 local r=read(p)
                 if r.reviewStatus=='Review required' then
+                    local ledger=issues.load(p,r)
+                    local candidates={}
                     if mode=='approve' or mode=='decline' then
-                        local open={}
-                        for _,issue in ipairs(issues.load(p,r)) do if issue.status=='Open' then open[#open+1]=issue end end
-                        assert(#open==1 and open[1].incorrect=='','Replacement or multiple issues require individual review; no changes made.')
-                        local proposals=lines(r.proposedKeywords)
-                        local categories=lines(r.reviewCategories)
-                        local reasons=lines(r.reviewReasons)
-                        assert(#proposals==1 and #categories==1 and categories[1]=='New keyword' and #reasons==1,
-                            'Selected review has multiple or ambiguous issues. Resolve manually; no changes made.')
-                        assert(not shared or shared==proposals[1],'Select photographs sharing one proposed keyword')
-                        shared=proposals[1]
+                        for _,issue in ipairs(ledger) do
+                            if eligible(issue) then candidates[issue.proposed]=true end
+                        end
+                        if not common then common=candidates
+                        else for path in pairs(common) do if not candidates[path] then common[path]=nil end end end
                     end
-                    records[#records+1]={photo=p,original=r,issues=issues.load(p,r)}
+                    records[#records+1]={photo=p,original=r,issues=ledger}
                 end
             end
             if #records==0 then Dialogs.message(label,'No selected photos require review.','info'); return end
             assert(#records==#selected,'Select only photographs requiring review')
+            if mode=='approve' or mode=='decline' then
+                local paths={}
+                for path in pairs(common or {}) do paths[#paths+1]=path end
+                table.sort(paths)
+                assert(#paths>0,'No shared simple keyword proposal across selection')
+                if #paths==1 then shared=paths[1]
+                else
+                    local Views=import 'LrView'
+                    local Binding=import 'LrBinding'
+                    local Context=import 'LrFunctionContext'
+                    Context.callWithContext('Choose shared proposal',function(context)
+                        local props=Binding.makePropertyTable(context)
+                        local f=Views.osFactory()
+                        local items={}
+                        for _,path in ipairs(paths) do items[#items+1]={title=path,value=path} end
+                        props.path=paths[1]
+                        if Dialogs.presentModalDialog{title=label..' — shared proposal',
+                            contents=f:column{bind_to_object=props,f:popup_menu{items=items,value=Views.bind('path'),width_in_chars=65}},
+                            actionVerb='Continue'}=='ok' then shared=props.path end
+                    end)
+                    if not shared then return end
+                end
+            end
             local summary
             if mode=='approve' or mode=='decline' then
-                pathParts(shared)
+                validateTarget(shared)
                 if mode=='approve' then
                     local existing=lookup(catalog,shared)
                     summary=(existing and 'Apply existing keyword: ' or 'Create and apply keyword: ')..shared..
-                        '\n\nPhotographs: '..#records..'\nResolve their single keyword review. Existing metadata retained.'
+                        '\n\nPhotographs: '..#records..'\nResolve matching keyword proposals only. Other issues remain open.'
                 else
                     summary='Decline proposal: '..shared..'\n\nPhotographs: '..#records..
-                        '\nResolve their single keyword review without adding a keyword.'
+                        '\nClose matching proposals only, without adding a keyword.'
                 end
             elseif mode=='resolve' then
                 -- Explicit acknowledgement of ALL outstanding issues, not an automatic correction.
@@ -396,19 +427,31 @@ function M.run(mode)
                     local p=r.photo
                     if k and not has(p,k) then p:addKeyword(k) end
                     local decision=mode=='approve' and 'Approved' or mode=='decline' and 'Declined' or 'Resolved'
-                    issues.write(p,issues.resolveAll(r.issues,decision,os.date('%Y-%m-%d')))
+                    if mode=='resolve' then issues.resolveAll(r.issues,decision,os.date('%Y-%m-%d'))
+                    else
+                        for _,issue in ipairs(r.issues) do
+                            if eligible(issue) and issue.proposed==shared then
+                                issue.status=decision
+                                issue.decisionDate=os.date('%Y-%m-%d')
+                            end
+                        end
+                    end
+                    issues.write(p,r.issues)
                 end
             end)
             local keyword
             if mode=='approve' then keyword=assert(lookup(catalog,shared),'Approved keyword missing after write') end
             for _,r in ipairs(records) do
                 local now=read(r.photo)
-                assert(now.reviewStatus=='Complete' and now.reviewCategories=='' and now.reviewReasons=='' and now.proposedKeywords=='' and
-                    now.classifiedBatch==r.original.classifiedBatch,'Review verification failed')
+                local expected=issues.summary(r.issues)
+                for _,field in ipairs({'reviewStatus','reviewCategories','reviewReasons','proposedKeywords'}) do
+                    assert(now[field]==expected[field],'Review verification failed: '..field)
+                end
+                assert(now.classifiedBatch==r.original.classifiedBatch,'Batch marker changed')
                 assert(issues.read(r.photo)==issues.pack(r.issues),'Review decision history verification failed')
                 if keyword then assert(has(r.photo,keyword),'Keyword verification failed') end
             end
-            Dialogs.message(label..' — review resolved','Verified '..#records..' photographs.','info')
+            -- Verified success is silent.
         end)
         if not ok then Dialogs.message(label..' — review operation failed',tostring(err),'critical') end
     end)
