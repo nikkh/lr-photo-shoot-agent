@@ -1,6 +1,7 @@
 local M={}
 M.header='PhotoID,PhotoUUID,BatchID,IssueKey,Category,Reason,ProposedKeyword,IncorrectKeyword'
-M.fields={'key','category','reason','proposed','incorrect','status','firstBatch','lastBatch','decisionDate'}
+M.fields={'key','category','reason','proposed','incorrect','status','firstBatch','lastBatch','decisionDate','resolutionEvidence'}
+M.resolutionHeader='PhotoID,PhotoUUID,BatchID,IssueKey,ResolutionType,ConfirmedKeyword,Evidence'
 local function encode(s)
     return (s:gsub('[%%\t\r\n]',function(c) return string.format('%%%02X',string.byte(c)) end))
 end
@@ -21,11 +22,11 @@ function M.unpack(s)
     for line in s:gmatch('[^\n]+') do
         local cols={}
         for v in (line..'\t'):gmatch('(.-)\t') do cols[#cols+1]=decode(v) end
-        assert(#cols==#M.fields,'Invalid stored review record')
+        assert(#cols==9 or #cols==#M.fields,'Invalid stored review record')
         local r={}
-        for i,k in ipairs(M.fields) do r[k]=cols[i] end
+        for i,k in ipairs(M.fields) do r[k]=cols[i] or '' end
         assert(r.key~='' and not seen[r.key],'Duplicate stored review issue')
-        assert(r.status=='Open' or r.status=='Approved' or r.status=='Declined' or r.status=='Resolved','Invalid review decision')
+        assert(r.status=='Open' or r.status=='Approved' or r.status=='Declined' or r.status=='Resolved' or r.status=='Auto resolved','Invalid review decision')
         seen[r.key]=true
         records[#records+1]=r
     end
@@ -61,7 +62,8 @@ function M.merge(records,incoming,batch)
         end
         if old then
             assert(old.category==r.category and old.proposed==r.proposed and old.incorrect==r.incorrect,'Review issue key reused for a different issue')
-            if old.status=='Open' then
+            if old.status=='Open' or old.status=='Auto resolved' then
+                old.status='Open'; old.decisionDate=''; old.resolutionEvidence=''
                 old.reason=r.reason
                 old.lastBatch=batch
             else suppressed=suppressed+1 end
@@ -71,6 +73,32 @@ function M.merge(records,incoming,batch)
         end
     end
     return records,added,suppressed
+end
+-- Only explicit evidence-backed resolutions; silence is never resolution.
+function M.reconcile(records, resolutions, incomingKeys, present, batch, date)
+    local count=0
+    local byKey={}
+    for _,r in ipairs(records) do byKey[r.key]=r end
+    for _,c in ipairs(resolutions) do
+        local r=assert(byKey[c.IssueKey],'Unknown issue to resolve')
+        assert(r.status=='Open' and not incomingKeys[r.key],'Only existing open issues may be automatically resolved')
+        assert(not r.key:match('^legacy%-') or (not r.category:find('[\r\n]') and not r.proposed:find('[\r\n]') and not r.reason:find('[\r\n]')),'Grouped legacy issue requires manual review')
+        assert(present[c.ConfirmedKeyword],'Confirmed keyword must be directly assigned after import')
+        if c.ResolutionType=='Keyword satisfied' then
+            assert(r.proposed~='' and r.proposed==c.ConfirmedKeyword,'Resolution must satisfy the original keyword proposal')
+            assert(r.incorrect=='' or not present[r.incorrect],'Incorrect keyword is still assigned')
+        elseif c.ResolutionType=='Identification confirmed' then
+            assert(r.category=='Species identification' or r.category=='Subject identification','Identification resolution requires identification issue')
+            assert(r.proposed=='' or r.proposed==c.ConfirmedKeyword,'Confirmation differs from proposal')
+            assert(r.incorrect=='' or not present[r.incorrect],'Incorrect keyword is still assigned')
+        else error('Unsupported automatic resolution type') end
+        r.status='Auto resolved'
+        r.lastBatch=batch
+        r.decisionDate=date
+        r.resolutionEvidence=c.ResolutionType..': '..c.ConfirmedKeyword..'\n'..c.Evidence
+        count=count+1
+    end
+    return count
 end
 function M.summary(records)
     local categories,reasons,proposed={}, {}, {}
