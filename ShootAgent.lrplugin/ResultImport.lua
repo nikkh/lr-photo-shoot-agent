@@ -124,6 +124,29 @@ local function validate(dir,catalog,resultDir)
             removals[r.PhotoID][r.KeywordPath]=r
         end
     end
+    local textCorrections={}
+    local textFile=Paths.child(resultDir,'result-text-corrections.csv')
+    if Files.exists(textFile)=='file' then
+        for _,c in ipairs(csv(textFile,'PhotoID,PhotoUUID,BatchID,Field,OriginalText,ReplacementText,CorrectionType,Reason')) do
+            local o=assert(original[c.PhotoID],'Unknown text correction photo')
+            local r=assert(results[c.PhotoID],'Missing result for text correction')
+            assert(o.Status=='EXPORTED' and c.PhotoUUID==o.PhotoUUID and c.BatchID==batch,'Text correction identity mismatch')
+            assert(c.Field=='Title' or c.Field=='Caption','Unsupported text correction field')
+            assert(c.OriginalText:match('%S') and c.OriginalText==o[c.Field],'Text correction original does not match export')
+            assert(c.ReplacementText:match('%S') and c.ReplacementText~=c.OriginalText,'Empty or unchanged replacement')
+            assert(#c.ReplacementText<=(c.Field=='Title' and 512 or 4096) and not c.ReplacementText:find('%z'),'Invalid replacement text')
+            assert(c.Reason:match('%S') and #c.Reason<=1024,'Text correction requires reason')
+            assert(c.CorrectionType=='Factual error' or c.CorrectionType=='Placeholder','Unsupported text correction type')
+            if c.CorrectionType=='Placeholder' then
+                local normalized=c.OriginalText:match('^%s*(.-)%s*$'):lower()
+                assert(normalized=='default' or normalized=='olympus digital camera','Unrecognised placeholder; preserve or request review')
+            end
+            assert(r[c.Field]=='','Cannot populate and correct same field')
+            textCorrections[c.PhotoID]=textCorrections[c.PhotoID] or {}
+            assert(not textCorrections[c.PhotoID][c.Field],'Duplicate text correction')
+            textCorrections[c.PhotoID][c.Field]=c
+        end
+    end
     local exact,byId={},{} 
     local allowed={['~WHAT']=true,['~ATTRIBUTE']=true,['~PHOTOGRAPHY']=true,['~CONTEXT']=true,['~WHERE']=true,['~REVIEW']=true}
     local function walk(k,parent,root)
@@ -220,7 +243,7 @@ local function validate(dir,catalog,resultDir)
         end
         table.sort(corrections,function(a,b) return a.path<b.path end)
         local oldLabel,pick,eligible=workflow(p)
-        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment}
+        plan[#plan+1]={photo=p,result=r,keys=keys,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption}
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
@@ -258,7 +281,9 @@ function M.run(apply)
             local plan,batch=validate(dir,catalog,resultDir)
             prefs.lastBatchFolder=dir
             local count,review,green,protected,reclassified,deferred,removed,assessed=0,0,0,0,0,0,0,0
+            local textCount=0
             for _,e in ipairs(plan) do
+                for _ in pairs(e.textCorrections) do textCount=textCount+1 end
                 removed=removed+#e.corrections
                 if e.assessment then assessed=assessed+1 end
                 if e.previously then
@@ -273,8 +298,9 @@ function M.run(apply)
             summary=summary..'\n'..reclassified..' previously classified; existing review decisions retained. '..deferred..' new review proposals on those photos not applied.'
             summary=summary..'\n'..removed..' explicit keyword corrections.'
             summary=summary..'\n'..assessed..' independent AI assessments; native stars unchanged.'
+            summary=summary..'\n'..textCount..' explicit title/caption corrections.'
             if not apply then Dialogs.message(label..' — validation passed',summary,'info'); return end
-            if Dialogs.confirm(label..' — apply results?',summary..'\nOnly explicit validated corrections remove existing keywords. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
+            if Dialogs.confirm(label..' — apply results?',summary..'\nOnly explicit validated corrections remove keywords or replace existing text. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
             local auditPath
             if removed>0 then
                 local UUID=import 'LrUUID'
@@ -295,6 +321,24 @@ function M.run(apply)
                 end
                 assert(audit:close())
             end
+            local textAuditPath
+            if textCount>0 then
+                local UUID=import 'LrUUID'
+                textAuditPath=Paths.child(dir,'text-corrections-'..UUID.generateUUID()..'.csv')
+                local audit=assert(io.open(textAuditPath,'wb'))
+                local function writeRow(values)
+                    local out={}
+                    for i,v in ipairs(values) do out[i]='"'..tostring(v):gsub('"','""')..'"' end
+                    assert(audit:write(table.concat(out,',')..'\r\n'))
+                end
+                writeRow({'BatchID','PhotoID','PhotoUUID','Field','OriginalText','ReplacementText','CorrectionType','Reason'})
+                for _,e in ipairs(plan) do
+                    for _,c in pairs(e.textCorrections) do
+                        writeRow({batch,c.PhotoID,c.PhotoUUID,c.Field,c.OriginalText,c.ReplacementText,c.CorrectionType,c.Reason})
+                    end
+                end
+                assert(audit:close())
+            end
             local result=catalog:withWriteAccessDo('Apply Shoot Agent results',function()
                 local fresh,b=validate(dir,catalog,resultDir)
                 assert(b==batch and #fresh==#plan,'Batch changed')
@@ -310,6 +354,11 @@ function M.run(apply)
                     for _,k in ipairs(e.keys) do a[tostring(k.localIdentifier)]=true end
                     for _,k in ipairs(plan[i].keys) do z[tostring(k.localIdentifier)]=true end
                     assert(signature(a)==signature(z),'Keyword plan changed')
+                    for _,field in ipairs({'Title','Caption'}) do
+                        local a,b=e.textCorrections[field],plan[i].textCorrections[field]
+                        assert((a==nil)==(b==nil),'Text correction plan changed')
+                        if a then for k,v in pairs(a) do assert(b[k]==v,'Text correction plan changed') end end
+                    end
                     assert(#e.corrections==#plan[i].corrections,'Correction plan changed')
                     for j,c in ipairs(e.corrections) do
                         local old=plan[i].corrections[j]
@@ -320,6 +369,7 @@ function M.run(apply)
                     local p,r=e.photo,e.result
                     if r.Title~='' then p:setRawMetadata('title',r.Title) end
                     if r.Caption~='' then p:setRawMetadata('caption',r.Caption) end
+                    for field,c in pairs(e.textCorrections) do p:setRawMetadata(field:lower(),c.ReplacementText) end
                     if e.assessment then assessment.write(p,e.assessment,os.date('%Y-%m-%d')) end
                     for _,k in ipairs(e.keys) do p:addKeyword(k) end
                     for _,c in ipairs(e.corrections) do p:removeKeyword(c.old) end
@@ -347,6 +397,16 @@ function M.run(apply)
                 local marker=assert(io.open(auditPath..'.applied','wb'))
                 assert(marker:write(batch..'\n')); assert(marker:close())
                 summary=summary..'\nCorrection audit: '..auditPath
+            end
+            if textAuditPath then
+                for _,e in ipairs(plan) do
+                    for field,c in pairs(e.textCorrections) do
+                        assert(str(e.photo:getFormattedMetadata(field:lower()))==c.ReplacementText,'Text correction verification failed; inspect audit before retrying')
+                    end
+                end
+                local marker=assert(io.open(textAuditPath..'.applied','wb'))
+                assert(marker:write(batch..'\n')); assert(marker:close())
+                summary=summary..'\nText correction audit: '..textAuditPath
             end
             local collectionOK,collectionErr=Tasks.pcall(function()
                 for _,e in ipairs(plan) do
