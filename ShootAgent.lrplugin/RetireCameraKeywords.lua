@@ -6,6 +6,7 @@ local Files=import 'LrFileUtils'
 local Context=import 'LrFunctionContext'
 local Progress=import 'LrProgressScope'
 local prefs=import 'LrPrefs'.prefsForPlugin()
+local guard=dofile(Paths.child(_PLUGIN.path,'MigrationGuard.lua'))
 local recovery=dofile(Paths.child(_PLUGIN.path,'RecoveryJournal.lua'))
 local prefix='~PHOTOGRAPHY|~Type of Camera|'
 local names={'DSLR','Phone','Unknown'}
@@ -81,6 +82,7 @@ local function build(catalog,progress)
 end
 Tasks.startAsyncTask(function()
     local ok,err=Tasks.pcall(function()
+        guard.run('Retire camera keywords',function()
         Context.callWithContext('Retire camera keywords',function(context)
             local catalog=App.activeCatalog()
             local progress=Progress{title='Checking camera keyword retirement',functionContext=context}
@@ -98,9 +100,12 @@ Tasks.startAsyncTask(function()
                 if not chosen then return end
                 root=chosen[1]
             end
+            progress=Progress{title='Preparing recovery journal',functionContext=context}
+            progress:setCancelable(false)
             local targets={}
             for _,e in ipairs(plan) do targets[#targets+1]=e.photo end
             local journal=recovery.prepare(root,targets,'Retire legacy camera keywords')
+            progress:setCaption('Revalidating and removing assignments')
             local ran=false
             local result=catalog:withWriteAccessDo('Retire legacy camera keywords',function()
                 recovery.verifyBefore(journal)
@@ -113,20 +118,28 @@ Tasks.startAsyncTask(function()
                         assert(r.name==old.remove[j].name and r.keyword.localIdentifier==old.remove[j].keyword.localIdentifier,'Keyword identity changed')
                     end
                 end
-                for _,e in ipairs(fresh) do for _,r in ipairs(e.remove) do e.photo:removeKeyword(r.keyword) end end
+                for i,e in ipairs(fresh) do
+                    for _,r in ipairs(e.remove) do e.photo:removeKeyword(r.keyword) end
+                    if i%50==0 then progress:setPortionComplete(i,#fresh); Tasks.yield() end
+                end
                 ran=true
             end,{timeout=120})
             assert(ran and (result=='executed' or result==nil),'Retirement write did not execute')
+            progress:setCaption('Verifying metadata')
+            progress:setPortionComplete(0,#plan)
             for i,e in ipairs(plan) do
                 local expected={}
                 for k,v in pairs(e.before) do expected[k]=v end
                 for _,r in ipairs(e.remove) do expected['keyword:'..prefix..r.name]=nil end
                 assert(recovery.same(recovery.capture(e.photo),expected),'Retirement verification failed; inspect catalogue and journal')
                 assert((e.photo:getFormattedMetadata('cameraModel') or '')==e.model,'Native camera model changed')
-                if i%100==0 then Tasks.yield() end
+                if i%100==0 then progress:setPortionComplete(i,#plan); Tasks.yield() end
             end
+            progress:setCaption('Finalizing recovery journal')
             recovery.finish(journal)
+            progress:done()
             Dialogs.message('Camera keyword retirement verified',total..' assignments removed on '..#plan..' records. Recovery journal:\n'..journal.path,'info')
+        end)
         end)
     end)
     if not ok then Dialogs.message('Camera keyword retirement failed',tostring(err),'critical') end
