@@ -1,6 +1,7 @@
 return {
- schemaVersion=4,
+ schemaVersion=5,
  metadataFieldsForPhotos={
+  {id='aiEnrichmentVersion',title='AI Enrichment Version',dataType='string',searchable=true,browsable=true},
   {id='reviewIssueLedger',title='Structured Review Records',dataType='string',searchable=false},
   {id='reviewStatus',title='Review Status',dataType='string',searchable=true,browsable=true},
   {id='reviewReasons',title='Review Reasons',dataType='string',searchable=true},
