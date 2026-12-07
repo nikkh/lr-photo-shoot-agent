@@ -1,0 +1,155 @@
+local Tasks=import 'LrTasks'
+local App=import 'LrApplication'
+local Dialogs=import 'LrDialogs'
+local Paths=import 'LrPathUtils'
+local Files=import 'LrFileUtils'
+local Context=import 'LrFunctionContext'
+local Progress=import 'LrProgressScope'
+local prefs=import 'LrPrefs'.prefsForPlugin()
+local recovery=dofile(Paths.child(_PLUGIN.path,'RecoveryJournal.lua'))
+local mappings={
+    {'~PHOTOGRAPHY|~Genre|light painting','~PHOTOGRAPHY|~Technique|Light painting'},
+    {'~PHOTOGRAPHY|~Genre|candid shot','~PHOTOGRAPHY|~Approach|Candid'},
+    {'~PHOTOGRAPHY|~Effect|long exposure','~PHOTOGRAPHY|~Technique|Long exposure'},
+    {'~PHOTOGRAPHY|~Effect|panning','~PHOTOGRAPHY|~Technique|Panning'},
+}
+-- Conservative: any keyword rule containing the legacy leaf blocks removal,
+-- even if it may actually refer to its replacement.
+local function dependencies(catalog)
+    local blocked={}
+    local function inspect(v,m,depth)
+        assert(depth<40,'Unexpected Smart Collection rule nesting')
+        if type(v)=='table' then
+            for k,x in pairs(v) do
+                if inspect(k,m,depth+1) or inspect(x,m,depth+1) then return true end
+            end
+        elseif type(v)=='string' then
+            local leaf=m[1]:match('[^|]+$'):lower()
+            local s=v:lower()
+            if s:find(leaf,1,true) then return true end
+        end
+        return false
+    end
+    local function walk(parent)
+        for _,c in ipairs(parent:getChildCollections()) do
+            if c:isSmartCollection() then
+                local d=c:getSearchDescription()
+                assert(type(d)=='table','Unable to inspect Smart Collection: '..c:getName())
+                -- Keyword rules can use broad matching or negative tests.
+                -- Block all mappings for a keyword rule unless it can be
+                -- established that it does not involve the legacy term.
+                local function checkRules(v,depth)
+                    assert(depth<40,'Unexpected rule nesting')
+                    if type(v)~='table' then return end
+                    if type(v.criteria)=='string' then
+                        local criterion=v.criteria:lower()
+                        if criterion:find('keyword',1,true) or criterion=='all' or criterion=='text' then
+                            for i,m in ipairs(mappings) do
+                                -- Broad search tokens, negative tests and
+                                -- hierarchy queries are not safely analyzable.
+                                blocked[i]=c:getName()
+                            end
+                        end
+                    end
+                    for _,x in pairs(v) do if type(x)=='table' then checkRules(x,depth+1) end end
+                end
+                checkRules(d,0)
+                for i,m in ipairs(mappings) do
+                    if inspect(d,m,0) then blocked[i]=c:getName() end
+                end
+            end
+        end
+        for _,s in ipairs(parent:getChildCollectionSets()) do walk(s) end
+    end
+    walk(catalog)
+    return blocked
+end
+local function build(catalog,progress)
+    local index=recovery.keywordIndex(catalog)
+    local blocked=dependencies(catalog)
+    local candidates,counts={},{}
+    for i,m in ipairs(mappings) do
+        local src,dst=index[m[1]],index[m[2]]
+        counts[i]=0
+        if src and dst and not blocked[i] then
+            if #src:getChildren()>0 then blocked[i]='Source has children'
+            elseif src:getAttributes().includeOnExport~=dst:getAttributes().includeOnExport then blocked[i]='Different export flags'
+            else candidates[i]={src=src,dst=dst} end
+        end
+    end
+    local plan,total={},0
+    local photos=catalog:getAllPhotos()
+    for i,p in ipairs(photos) do
+        assert(not progress or not progress:isCanceled(),'Cancelled')
+        local present={}
+        for _,k in ipairs(p:getRawMetadata('keywords') or {}) do present[k.localIdentifier]=true end
+        local remove={}
+        for n,c in pairs(candidates) do
+            if present[c.src.localIdentifier] and present[c.dst.localIdentifier] then
+                remove[#remove+1]={mapping=n,src=c.src,dst=c.dst}
+                counts[n]=counts[n]+1; total=total+1
+            end
+        end
+        if #remove>0 then
+            table.sort(remove,function(a,b) return a.mapping<b.mapping end)
+            plan[#plan+1]={photo=p,remove=remove,before=recovery.capture(p)}
+        end
+        if progress and i%50==0 then progress:setPortionComplete(i,#photos); Tasks.yield() end
+    end
+    table.sort(plan,function(a,b) return a.before.id<b.before.id end)
+    return plan,total,counts,blocked
+end
+Tasks.startAsyncTask(function()
+    local ok,err=Tasks.pcall(function()
+        Context.callWithContext('Remove redundant legacy assignments',function(context)
+            local catalog=App.activeCatalog()
+            local progress=Progress{title='Checking legacy assignments and collection dependencies',functionContext=context}
+            progress:setCancelable(true)
+            local plan,total,counts,blocked=build(catalog,progress)
+            progress:done()
+            local lines={}
+            for i,m in ipairs(mappings) do
+                lines[#lines+1]=m[1]..': '..counts[i]..(blocked[i] and (' — blocked: '..blocked[i]) or '')
+            end
+            local summary=total..' redundant assignments on '..#plan..' photographs.\n\n'..table.concat(lines,'\n')..
+                '\n\nOnly direct source assignments with a direct replacement will be removed. No keyword definitions will be deleted.'
+            if total==0 then Dialogs.message('Legacy keyword removal',summary,'info'); return end
+            if Dialogs.confirm('Remove redundant legacy assignments?',summary,'Remove','Cancel')~='ok' then return end
+            local root=prefs.batchRoot
+            if type(root)~='string' or Files.exists(root)~='directory' then
+                local chosen=Dialogs.runOpenPanel{title='Choose recovery journal destination',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false}
+                if not chosen then return end
+                root=chosen[1]
+            end
+            local targets={}
+            for _,e in ipairs(plan) do targets[#targets+1]=e.photo end
+            local journal=recovery.prepare(root,targets,'Remove redundant legacy assignments')
+            local ran=false
+            local result=catalog:withWriteAccessDo('Remove redundant legacy assignments',function()
+                recovery.verifyBefore(journal)
+                local fresh,n=build(catalog,nil)
+                assert(n==total and #fresh==#plan,'Removal plan changed; retry')
+                for i,e in ipairs(fresh) do
+                    local old=plan[i]
+                    assert(recovery.same(e.before,old.before) and #e.remove==#old.remove,'Removal plan changed')
+                    for j,r in ipairs(e.remove) do
+                        local o=old.remove[j]
+                        assert(r.mapping==o.mapping and r.src.localIdentifier==o.src.localIdentifier and r.dst.localIdentifier==o.dst.localIdentifier,'Mapping changed')
+                    end
+                end
+                for _,e in ipairs(fresh) do for _,r in ipairs(e.remove) do e.photo:removeKeyword(r.src) end end
+                ran=true
+            end)
+            assert(ran and (result=='executed' or result==nil),'Removal did not execute')
+            for _,e in ipairs(plan) do
+                local expected={}
+                for k,v in pairs(e.before) do expected[k]=v end
+                for _,r in ipairs(e.remove) do expected['keyword:'..mappings[r.mapping][1]]=nil end
+                assert(recovery.same(recovery.capture(e.photo),expected),'Removal verification failed; retain journal and inspect catalogue')
+            end
+            recovery.finish(journal)
+            Dialogs.message('Legacy keyword removal verified',total..' assignments removed. Recovery journal:\n'..journal.path,'info')
+        end)
+    end)
+    if not ok then Dialogs.message('Legacy keyword removal failed',tostring(err),'critical') end
+end)
