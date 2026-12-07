@@ -95,7 +95,8 @@ function M.reconcile(records, resolutions, incomingKeys, present, batch, date)
         r.status='Auto resolved'
         r.lastBatch=batch
         r.decisionDate=date
-        r.resolutionEvidence=c.ResolutionType..': '..c.ConfirmedKeyword..'\n'..c.Evidence
+        local event=date..' | '..batch..' | '..c.ResolutionType..': '..c.ConfirmedKeyword..'\n'..c.Evidence
+        r.resolutionEvidence=(r.resolutionEvidence and r.resolutionEvidence~='' and r.resolutionEvidence..'\n\n' or '')..event
         count=count+1
     end
     return count
