@@ -1,3 +1,5 @@
+local layout=dofile(import('LrPathUtils').child(_PLUGIN.path,'CollectionLayout.lua'))
+local Paths=import 'LrPathUtils'
 local Tasks=import 'LrTasks'
 local App=import 'LrApplication'
 local Dialogs=import 'LrDialogs'
@@ -19,16 +21,7 @@ defs[#defs+1]={'Four stars and above',desc(
     {combine='union',rule(field,'all','4'),rule(field,'all','5')},
     rule('fileFormat','!=','VIDEO'))}
 defs[#defs+1]={'Not assessed',desc(rule(field,'empty',''),rule('fileFormat','!=','VIDEO'),rule('pick','!=',-1))}
-local function findSet(catalog)
-    local found
-    for _,s in ipairs(catalog:getChildCollectionSets()) do
-        if s:getName()=='AI Ratings' then assert(not found,'Duplicate AI Ratings set'); found=s end
-    end
-    for _,c in ipairs(catalog:getChildCollections()) do
-        assert(c:getName()~='AI Ratings','AI Ratings name conflicts with a collection')
-    end
-    return found
-end
+local function findSet(catalog) return layout.group(catalog,'AI Ratings') end
 local function same(a,b)
     if type(a)~=type(b) then return false end
     if type(a)~='table' then return a==b end
@@ -68,7 +61,7 @@ Tasks.startAsyncTask(function()
         if Dialogs.confirm('Configure AI Ratings Smart Collections?',missing..' new collections will be created. Existing collections and photographic metadata will not be changed.','Create','Cancel')~='ok' then return end
         if not parent then
             catalog:withWriteAccessDo('Create AI Ratings set',function()
-                if not findSet(catalog) then assert(catalog:createCollectionSet('AI Ratings',nil,false)) end
+                if not findSet(catalog) then assert(catalog:createCollectionSet(select(2,layout.destination(catalog,'AI Ratings')),layout.destination(catalog,'AI Ratings'),false)) end
             end)
             parent=assert(findSet(catalog),'AI Ratings set not created')
         end
