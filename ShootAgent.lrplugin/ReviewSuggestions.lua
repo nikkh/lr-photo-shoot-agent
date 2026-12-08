@@ -11,20 +11,21 @@ local function allowed(path)
     if #path>512 or path:find('[%c]') or path:find('||',1,true) or path:sub(-1)=='|' then return false end
     for part in path:gmatch('[^|]+') do
         local n=part:lower()
-        if n=='~who' or n=='~pets' or n=='~relationship' or n=='~project' or n=='~occasion' or part~=part:match('^%s*(.-)%s*$') or #part>100 then return false end
+        if n=='~who' or n=='~pets' or n=='~relationship' or n=='~project' or (root=='~WHAT' and n=='~occasion') or part~=part:match('^%s*(.-)%s*$') or #part>100 then return false end
     end
     return path:match('[^|]+$'):sub(1,1)~='~' and policy.assignable(path)
 end
 local function index(catalog)
     local out={}
-    local function walk(k,parent)
+    local function walk(k,parent,root)
         local name=k:getName()
         local n=name:lower()
-        if n=='~who' or n=='~pets' or n=='~relationship' or n=='~project' or n=='~occasion' or k:getAttributes().keywordType=='person' then return end
+        root=root or name
+        if n=='~who' or n=='~pets' or n=='~relationship' or n=='~project' or (root=='~WHAT' and n=='~occasion') or k:getAttributes().keywordType=='person' then return end
         local path=parent and parent..'|'..name or name
         assert(not out[path],'Ambiguous keyword path')
         out[path]=k
-        for _,c in ipairs(k:getChildren()) do walk(c,path) end
+        for _,c in ipairs(k:getChildren()) do walk(c,path,root) end
     end
     for _,k in ipairs(catalog:getKeywords()) do walk(k,nil) end
     return out
@@ -72,7 +73,7 @@ function M.suggest(catalog,p,r)
     if r.category=='Species identification' then
         local function biological(path)
             local lower=path:lower()
-            return lower:match('^~what|~plant|') or lower:match('^~what|~animal|') or lower:match('^~what|~fungi|') or lower:match('^~what|~fungus|')
+            return lower:match('^~what|~living things|~plants|') or lower:match('^~what|~living things|~animals|') or lower:match('^~what|~living things|~fungi|')
         end
         if new and not biological(new) then new=nil end
         local reason=r.reason:lower()
