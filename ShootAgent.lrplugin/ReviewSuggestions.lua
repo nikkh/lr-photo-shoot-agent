@@ -67,6 +67,31 @@ function M.suggest(catalog,p,r)
             end
         end
     end
+    -- Search existing vocabulary in the candidate clause rather than requiring
+    -- a particular English phrase. Prefer the longest unique whole-word match.
+    if not new and (r.category=='Species identification' or r.category=='Subject identification') then
+        local clause=r.reason:lower():match('^[^;]+') or r.reason:lower()
+        local function normalize(t)
+            return ' '..t:lower():gsub('[%p%s]+',' '):match('^%s*(.-)%s*$')..' '
+        end
+        local normalized=normalize(clause)
+        local best,score,tie=nil,0,false
+        for path,k in pairs(idx) do
+            if allowed(path) and path:match('^~WHAT|') then
+                local names={path:match('[^|]+$')}
+                for _,alias in ipairs(k:getSynonyms() or {}) do names[#names+1]=alias end
+                for _,name in ipairs(names) do
+                    local term=normalize(name)
+                    local n=#term
+                    if n>4 and normalized:find(term,1,true) then
+                        if n>score then best,score,tie=path,n,false
+                        elseif n==score and best~=path then tie=true end
+                    end
+                end
+            end
+        end
+        if best and not tie then new=best; old=nil end
+    end
     -- Historical prose may name a specific former establishment, while the
     -- catalogue uses a generic former-use term. Never infer a removal here.
     if not new and r.category=='Metadata conflict' then
