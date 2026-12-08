@@ -10,6 +10,7 @@ return {
         { title = "Import Classification Results", file = "ApplyResults.lua" },
         { title = "Open Review Queue", file = "ReviewQueue.lua" },
         { title = "Resolve Review Issues...", file = "ReviewActions.lua" },
+        { title = "Set Photographic Intent...", file = "SetIntent.lua" },
         { title = "Apply AI Ratings", file = "ApplyAIRatings.lua" },
         { title = "Manage Collections...", file = "ManageCollections.lua" },
         { title = "Administration... (0.9.10.55)", file = "Administration.lua" },
