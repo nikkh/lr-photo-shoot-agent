@@ -44,6 +44,9 @@ For AssessmentRubric=pilot-2, assign integer 0–10 to Composition, Focus, Expos
 
 ## 8. Review and corrections
 
+Species identification proposals must identify biological subjects, not descriptive words in the explanation. Do not assign or create generic concepts under ~WHAT|~Concept (including dark); preserve existing assignments pending a separately approved catalogue review. If the named candidate is missing, propose a useful species leaf under the appropriate biological parent for human approval. Never substitute an unrelated existing keyword just because it occurs in the reason.
+
+
 ### Actionable review proposals — all classification dimensions
 
 A review issue should present a decision, not delegate keyword research or data entry to the photographer. Whenever the reason identifies a credible proposed keyword, populate ProposedKeyword with its exact existing catalogue path, or a valid new path if absent. When explicitly recommending replacement of an existing direct assignment, populate IncorrectKeyword with its exact exported path. Do not merely name those terms in the prose reason. If the old classification remains valid alongside the new one, propose an addition instead of removal. For instance, a former post office may warrant a specific former-use classification; do not imply it is still operating or remove office building unless the evidence supports that replacement.
