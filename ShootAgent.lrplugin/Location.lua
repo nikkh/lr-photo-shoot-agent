@@ -2,9 +2,10 @@ local M={}
 M.fields={'country','state','city','location'}
 M.header='PhotoID,PhotoUUID,BatchID,KeywordPath,Country,State,City,Sublocation,Source,Confidence,Evidence'
 local columns={country='Country',state='State',city='City',location='Sublocation'}
+function M.sdkKey(k) return k=='state' and 'stateProvince' or k end
 function M.read(p)
     local t={}
-    for _,k in ipairs(M.fields) do t[k]=p:getRawMetadata(k) or '' end
+    for _,k in ipairs(M.fields) do t[k]=p:getFormattedMetadata(M.sdkKey(k)) or '' end
     return t
 end
 function M.same(a,b)
@@ -67,7 +68,7 @@ function M.propose(old,r,o,manifest,exact,exported,current)
 end
 function M.write(p,t)
     for _,k in ipairs(M.fields) do
-        if t[k]~='' and (p:getRawMetadata(k) or '')=='' then p:setRawMetadata(k,t[k]) end
+        if t[k]~='' and (p:getFormattedMetadata(M.sdkKey(k)) or '')=='' then p:setRawMetadata(M.sdkKey(k),t[k]) end
     end
 end
 return M
