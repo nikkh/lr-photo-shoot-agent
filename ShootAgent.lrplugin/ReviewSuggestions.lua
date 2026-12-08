@@ -67,30 +67,52 @@ function M.suggest(catalog,p,r)
             end
         end
     end
-    -- Search existing vocabulary in the candidate clause rather than requiring
-    -- a particular English phrase. Prefer the longest unique whole-word match.
-    if not new and (r.category=='Species identification' or r.category=='Subject identification') then
-        local clause=r.reason:lower():match('^[^;]+') or r.reason:lower()
-        local function normalize(t)
-            return ' '..t:lower():gsub('[%p%s]+',' '):match('^%s*(.-)%s*$')..' '
+    -- Species suggestions must be biological subjects, not descriptive words.
+    -- Extract the identification clause before looking for an existing path.
+    if r.category=='Species identification' then
+        local function biological(path)
+            local lower=path:lower()
+            return lower:match('^~what|~plant|') or lower:match('^~what|~animal|') or lower:match('^~what|~fungi|') or lower:match('^~what|~fungus|')
         end
-        local normalized=normalize(clause)
-        local best,score,tie=nil,0,false
-        for path,k in pairs(idx) do
-            if allowed(path) and path:match('^~WHAT|') then
-                local names={path:match('[^|]+$')}
-                for _,alias in ipairs(k:getSynonyms() or {}) do names[#names+1]=alias end
-                for _,name in ipairs(names) do
-                    local term=normalize(name)
-                    local n=#term
-                    if n>4 and normalized:find(term,1,true) then
-                        if n>score then best,score,tie=path,n,false
-                        elseif n==score and best~=path then tie=true end
-                    end
+        if new and not biological(new) then new=nil end
+        local reason=r.reason:lower()
+        local candidate
+        for _,marker in ipairs({'such as ','may be ','resembles ','possibly ','possible ','likely ','could be '}) do
+            local at=reason:find(marker,1,true)
+            if at then
+                candidate=reason:sub(at+#marker):match('^[^;,%.]+')
+                if candidate then
+                    candidate=candidate:gsub('^an?%s+',''):match('^%s*(.-)%s*$')
+                    break
                 end
             end
         end
-        if best and not tie then new=best; old=nil end
+        if candidate and candidate~='' then
+            local hits={}
+            for path,k in pairs(idx) do
+                if allowed(path) and biological(path) then
+                    local names={k:getName()}
+                    for _,alias in ipairs(k:getSynonyms() or {}) do names[#names+1]=alias end
+                    for _,name in ipairs(names) do
+                        if name:lower()==candidate then hits[path]=true end
+                    end
+                end
+            end
+            local first=next(hits)
+            if first and not next(hits,first) then new=first
+            elseif not first then
+                -- A missing species needs an explicit human-confirmed placement.
+                -- Offer a new leaf under a unique directly assigned biological parent.
+                local parents={}
+                for path,k in pairs(idx) do
+                    if biological(path) and allowed(path) and assigned(p,k) and #k:getChildren()>0 then parents[#parents+1]=path end
+                end
+                if #parents==1 and #candidate<=80 and candidate:match('^[%a][%a%s%-]+$') then
+                    local proposed=parents[1]..'|'..candidate:sub(1,1):upper()..candidate:sub(2)
+                    if allowed(proposed) then new=proposed end
+                end
+            end
+        end
     end
     -- Historical prose may name a specific former establishment, while the
     -- catalogue uses a generic former-use term. Never infer a removal here.
