@@ -89,6 +89,18 @@ local function validate(dir,catalog,resultDir)
         assignments[r.PhotoID][r.KeywordPath]=true
     end
     local results=set(csv(Paths.child(resultDir,'results.csv'),'SchemaVersion,BatchID,PhotoID,PhotoUUID,Title,Caption,Rating,ReviewCategories,ReviewReasons,ProposedKeywords'),'PhotoID')
+    local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
+    local intentSnapshots,intentResults
+    local intentFile=Paths.child(resultDir,'result-intent.csv')
+    if manifest.IntentSchema then
+        assert(manifest.IntentSchema.Value=='1' and Files.exists(intentFile)=='file','Photographic Intent results required')
+        intentSnapshots=set(csv(Paths.child(dir,'intent-state.csv'),'PhotoID,'..table.concat(intent.fields,',')),'PhotoID')
+        intentResults=set(csv(intentFile,intent.header),'PhotoID')
+        for id,r in pairs(intentResults) do
+            local o=assert(original[id],'Unknown intent photo')
+            assert(results[id] and o.Status=='EXPORTED' and r.PhotoUUID==o.PhotoUUID and r.BatchID==batch,'Intent identity mismatch')
+        end
+    else assert(not Files.exists(intentFile),'Fresh intent export required') end
     local assessmentSnapshots
     if manifest.AssessmentRubric then
         assert(assessment.supports(manifest.AssessmentRubric.Value),'Unsupported export assessment rubric')
@@ -306,6 +318,12 @@ local function validate(dir,catalog,resultDir)
         end
         assert((r.ReviewCategories=='')==(r.ReviewReasons==''),'Review categories/reasons mismatch')
         assert(r.ProposedKeywords=='' or r.ReviewReasons~='','Proposed keywords require review')
+        local oldIntent,newIntent
+        if intentSnapshots then
+            oldIntent=intent.read(p)
+            assert(intentSnapshots[id] and intent.same(oldIntent,intentSnapshots[id]),'Intent changed since export: '..id)
+            newIntent=intent.propose(oldIntent,assert(intentResults[id],'Missing intent result: '..id))
+        end
         local oldLedger=issues.read(p)
         if reviewSnapshots then
             assert(reviewSnapshots[id] and reviewSnapshots[id].Ledger==oldLedger,'Structured review changed since export: '..id)
@@ -409,7 +427,7 @@ local function validate(dir,catalog,resultDir)
         autoResolved=autoResolved+issues.closeObsoleteGenres(reviewRecords,finalKeywords,os.date('%Y-%m-%d'),batch)
         local reviewSummary=issues.summary(reviewRecords)
         local oldLabel,pick,eligible=workflow(p)
-        plan[#plan+1]={photo=p,result=r,keys=keys,autoPaths=autoPaths,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
+        plan[#plan+1]={photo=p,result=r,oldIntent=oldIntent,newIntent=newIntent,keys=keys,autoPaths=autoPaths,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
@@ -537,6 +555,9 @@ function M.run(apply)
                 assert(b==batch and #fresh==#plan,'Batch changed')
                 -- Reject changes to the result proposals after confirmation.
                 for i,e in ipairs(fresh) do
+                    local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
+                    assert((e.newIntent==nil)==(plan[i].newIntent==nil),'Intent plan changed')
+                    if e.newIntent then assert(intent.same(e.oldIntent,plan[i].oldIntent) and intent.same(e.newIntent,plan[i].newIntent),'Intent plan changed') end
                     assert(state.same(e.saved,plan[i].saved),'Classification state changed after confirmation')
                     assert(e.oldLedger==plan[i].oldLedger and issues.pack(e.reviewRecords)==issues.pack(plan[i].reviewRecords),'Review issue plan changed after confirmation')
                     assert(assessment.same(e.oldAssessment,plan[i].oldAssessment),'AI assessment changed after confirmation')
@@ -590,6 +611,7 @@ function M.run(apply)
                     if e.assessment then assessment.write(p,e.assessment,os.date('%Y-%m-%d')) end
                     for _,k in ipairs(e.keys) do p:addKeyword(k) end
                     for _,c in ipairs(e.corrections) do p:removeKeyword(c.old) end
+                    if e.newIntent then dofile(Paths.child(_PLUGIN.path,'Intent.lua')).write(p,e.newIntent) end
                     issues.write(p,e.reviewRecords)
                     p:setPropertyForPlugin(_PLUGIN,'batchHistory',state.append(e.saved,batch))
                     p:setPropertyForPlugin(_PLUGIN,'classifiedBatch',batch)
@@ -624,6 +646,8 @@ function M.run(apply)
             end
             local collectionOK,collectionErr=Tasks.pcall(function()
                 for _,e in ipairs(plan) do
+                    local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
+                    if e.newIntent then assert(intent.same(intent.read(e.photo),e.newIntent),'Intent verification failed') end
                     assert(issues.read(e.photo)==issues.pack(e.reviewRecords),'Review ledger verification failed')
                     if #e.resolutions>0 then
                         local present={}
