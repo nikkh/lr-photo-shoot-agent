@@ -320,7 +320,11 @@ Tasks.startAsyncTask(function()
             if type(geoPath)=='string' and Files.exists(geoPath)=='file' and #geoPoints>0 then
                 progress:setCaption('Resolving offline geographic candidates')
                 local lookup=dofile(Paths.child(_PLUGIN.path,'GeoLookup.lua'))
-                local geoOK,found=Tasks.pcall(function() return lookup.lookup(geoPath,geoPoints,function() check(); Tasks.yield() end) end)
+                local geoOK,found=Tasks.pcall(function() local caching=dofile(Paths.child(_PLUGIN.path,'GeoCache.lua'))
+                    local cache,signature=caching.load(geoPath)
+                    local found=lookup.lookup(geoPath,geoPoints,function() check(); Tasks.yield() end,cache)
+                    caching.save(geoPath,signature,cache,found)
+                    return found end)
                 check()
                 if geoOK then
                     geoStatus='Candidate lookup completed'
