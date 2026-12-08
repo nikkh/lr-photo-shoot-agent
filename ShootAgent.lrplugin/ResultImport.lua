@@ -793,8 +793,8 @@ function M.run(apply)
             if postOK and verificationOK then
                 Dialogs.message(label..' — results applied',summary..'\nBatch collection verified; existing migration queues refreshed.','info')
             else
-                Dialogs.message(label..' — results applied; collection failed',summary..
-                    '\nMetadata already applied. Do not reimport. Use Manage Collections to restore batch collections or refresh genre queues.\n'..tostring(postErr or verification),'warning')
+                Dialogs.message(label..' — results applied; verification warning',summary..
+                    '\nMetadata already applied. Do not reimport. Inspect the verification warning and recovery journal before any further changes. Use Manage Collections only for collection failures.\n'..tostring(postErr or verification),'warning')
             end
             end)
         end)
