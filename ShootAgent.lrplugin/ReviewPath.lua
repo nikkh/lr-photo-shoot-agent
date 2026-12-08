@@ -15,11 +15,18 @@ function M.resolve(path,idx,allowed,eligible,allowNew)
     local old=parts(path)
     if #old<2 then return '', 'Historical path is incomplete.' end
     local root,leaf=old[1],old[#old]
+    for _,part in ipairs(old) do
+        if ({['~who']=true,['~pets']=true,['~relationship']=true,['~project']=true})[part:lower()] then
+            return '', 'Protected historical path; no automatic remapping.'
+        end
+    end
     local rewritten=path
+    local biologicalPrefix
     if root=='~WHAT' then
         local branches={['~animals']='~Animals',['~animal']='~Animals',['~plant']='~Plants',['~plants']='~Plants',['~fungi']='~Fungi',['~fungus']='~Fungi'}
         local branch=branches[old[2]:lower()]
         if branch then
+            biologicalPrefix='~WHAT|~Living Things|'..branch..'|'
             local tail={}
             for i=3,#old do tail[#tail+1]=old[i] end
             if tail[1] and tail[1]:lower()=='birds' then tail[1]='bird' end
@@ -47,6 +54,7 @@ function M.resolve(path,idx,allowed,eligible,allowNew)
             local cp=parts(candidate)
             local match=norm(cp[#cp])==norm(leaf)
             for _,alias in ipairs(k:getSynonyms() or {}) do if norm(alias)==norm(leaf) then match=true end end
+            if biologicalPrefix then match=match and candidate:sub(1,#biologicalPrefix)==biologicalPrefix end
             -- Never use a similarly named locality in another country.
             if root=='~WHERE' then
                 local rp=parts(rewritten)
