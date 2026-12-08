@@ -569,6 +569,7 @@ function M.run(apply)
                 end
             end)
             assert(result=='executed' or result==nil,'Write gate did not execute')
+            local postOK,postErr=Tasks.pcall(function()
             if auditPath then
                 -- Verify direct assignment state after committed write, before marking audit applied.
                 for _,e in ipairs(plan) do
@@ -643,11 +644,23 @@ function M.run(apply)
                 collections.ensure(catalog,{[batch]=photos},{[batch]=collections.timestamp(dir,batch)})
                 dofile(Paths.child(_PLUGIN.path,'RefreshGenreMembership.lua')).refresh(catalog,photos)
             end)
-            if collectionOK then
+            assert(collectionOK,tostring(collectionErr))
+            end)
+            local verificationOK,verification=Tasks.pcall(function()
+                return dofile(Paths.child(_PLUGIN.path,'VerificationExport.lua')).run(catalog,dir,resultDir,batch,plan,postOK and 'Applied' or 'Applied; verification warning',postOK and '' or tostring(postErr),context)
+            end)
+            if verificationOK then
+                summary=summary..'\nVerification ZIP: '..verification
+                local Shell=import 'LrShell'
+                Shell.revealInShell(verification)
+            else
+                summary=summary..'\nVerification export failed: '..tostring(verification)
+            end
+            if postOK and verificationOK then
                 Dialogs.message(label..' — results applied',summary..'\nBatch collection verified; existing migration queues refreshed.','info')
             else
                 Dialogs.message(label..' — results applied; collection failed',summary..
-                    '\nMetadata already applied. Do not reimport. Use Manage Collections to restore batch collections or refresh genre queues.\n'..tostring(collectionErr),'warning')
+                    '\nMetadata already applied. Do not reimport. Use Manage Collections to restore batch collections or refresh genre queues.\n'..tostring(postErr or verification),'warning')
             end
             end)
         end)
