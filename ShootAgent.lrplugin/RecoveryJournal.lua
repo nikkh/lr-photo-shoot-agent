@@ -3,6 +3,10 @@ local Paths=import 'LrPathUtils'
 local UUID=import 'LrUUID'
 local Files=import 'LrFileUtils'
 local fields={'reviewStatus','reviewCategories','reviewReasons','proposedKeywords','reviewIssueLedger'}
+local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
+local location=dofile(Paths.child(_PLUGIN.path,'Location.lua'))
+local extra={'aiEnrichmentVersion'}
+for _,k in ipairs(intent.fields) do extra[#extra+1]=k end
 local assessment=dofile(Paths.child(_PLUGIN.path,'Assessment.lua'))
 local function enc(s)
     return (tostring(s or ''):gsub('[^%w_.%-]',function(c) return string.format('%%%02X',c:byte()) end))
@@ -12,27 +16,31 @@ local function pathOf(k)
     local parent=k:getParent()
     return parent and pathOf(parent)..'|'..k:getName() or k:getName()
 end
-local function allowed(k,path)
+local function allowed(k,path,legacy)
     if k:getAttributes().keywordType=='person' then return false end
-    if not (path:match('^~WHAT|') or path:match('^~ATTRIBUTE|') or path:match('^~PHOTOGRAPHY|') or path:match('^~CONTEXT|')) then return false end
+    if not (path:match('^~WHAT|') or path:match('^~ATTRIBUTE|') or path:match('^~PHOTOGRAPHY|') or path:match('^~CONTEXT|') or (not legacy and path:match('^~WHERE|'))) then return false end
     for part in path:gmatch('[^|]+') do
         if part=='~WHO' or part=='~Pets' or part=='~Relationship' then return false end
     end
     return not path:match('^~WHAT|~Occasion|') and not path:match('^~WHAT|~Occasion$')
 end
-function M.capture(p)
+function M.capture(p,legacy)
     local r={id=tostring(p.localIdentifier),uuid=p:getRawMetadata('uuid'),
         title=p:getFormattedMetadata('title') or '',caption=p:getFormattedMetadata('caption') or '',
         rating=tostring(p:getRawMetadata('rating') or 0),batch=p:getPropertyForPlugin(_PLUGIN,'classifiedBatch') or '',
         history=p:getPropertyForPlugin(_PLUGIN,'batchHistory') or ''}
     assert(r.uuid and r.uuid~='','Missing photo UUID')
-    -- Enrichment version is intentionally not part of legacy journal comparisons.
+    if not legacy then
+        r.schema='2'
+        for _,k in ipairs(extra) do r[k]=p:getPropertyForPlugin(_PLUGIN,k) or '' end
+        for _,k in ipairs(location.fields) do r[k]=p:getRawMetadata(k) or '' end
+    end
     for _,field in ipairs(fields) do r[field]=p:getPropertyForPlugin(_PLUGIN,field) or '' end
     local a=assessment.read(p)
     for k,v in pairs(a) do r['assessment:'..k]=v end
     for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
         local path=pathOf(k)
-        if allowed(k,path) then
+        if allowed(k,path,legacy) then
             assert(not r['keyword:'..path],'Duplicate keyword path')
             r['keyword:'..path]=tostring(k.localIdentifier)
         end
@@ -55,6 +63,11 @@ local function unpackRow(s)
     end
     assert(r.id and r.uuid and r.title and r.caption and r.rating and r.batch and r.history,'Incomplete snapshot')
     for _,field in ipairs(fields) do assert(r[field]~=nil,'Incomplete review snapshot') end
+    if r.schema then
+        assert(r.schema=='2','Unsupported snapshot schema')
+        for _,k in ipairs(extra) do assert(r[k]~=nil,'Missing recovery field: '..k) end
+        for _,k in ipairs(location.fields) do assert(r[k]~=nil,'Missing location field: '..k) end
+    end
     return r
 end
 function M.same(a,b) return pack(a)==pack(b) end
@@ -143,6 +156,15 @@ function M.plan(e,index)
     end
     for _,field in ipairs(fields) do
         if e.before[field]~=e.after[field] then changes.review[field]=e.before[field] end
+    end
+    if e.before.schema=='2' then
+        assert(e.after.schema=='2','Recovery schema mismatch')
+        for _,k in ipairs(extra) do
+            if e.before[k]~=e.after[k] then changes.review[k]=e.before[k] end
+        end
+        for _,k in ipairs(location.fields) do
+            if e.before[k]~=e.after[k] then changes.text[k]=e.before[k] end
+        end
     end
     return changes
 end
