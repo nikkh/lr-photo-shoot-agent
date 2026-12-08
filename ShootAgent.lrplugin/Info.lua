@@ -2,7 +2,7 @@ return {
     LrSdkVersion = 6.0,
     LrSdkMinimumVersion = 6.0,
     LrToolkitIdentifier = "com.nikkh.lr-photo-shoot-agent",
-    LrPluginName = "Photo Shoot Agent 0.10.0.56",
+    LrPluginName = "Photo Shoot Agent 0.10.0.57",
     LrMetadataProvider = "ReviewMetadata.lua",
     LrMetadataTagsetFactory = "ReviewTagset.lua",
     LrLibraryMenuItems = {
@@ -13,7 +13,7 @@ return {
         { title = "Set Photographic Intent...", file = "SetIntent.lua" },
         { title = "Apply AI Ratings", file = "ApplyAIRatings.lua" },
         { title = "Manage Collections...", file = "ManageCollections.lua" },
-        { title = "Administration... (0.10.0.56)", file = "Administration.lua" },
+        { title = "Administration... (0.10.0.57)", file = "Administration.lua" },
     },
-    VERSION = { major = 0, minor = 10, revision = 0, build = 56 },
+    VERSION = { major = 0, minor = 10, revision = 0, build = 57 },
 }
