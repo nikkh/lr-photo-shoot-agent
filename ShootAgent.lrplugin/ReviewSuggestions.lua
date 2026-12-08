@@ -137,33 +137,38 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
     end
     local geo=proposal:match('^~WHERE|')~=nil
     local values,prior
+    local missing={}
+    local q=proposal
+    while not idx[q] do missing[#missing+1]=q; q=assert(q:match('^(.*)|[^|]+$'),'Managed root missing') end
+    local summary='Assign: '..proposal..'\nRemove: '..(incorrect~='' and incorrect or '(none)')..'\nNew definitions: '..#missing
     if geo then
         prior=location.read(p)
+        local defaults=location.reviewDefaults(proposal,prior)
         local Views=import 'LrView'
         local Context=import 'LrFunctionContext'
         local Binding=import 'LrBinding'
+        local labels={country='Country',state='State / Province',city='City / Locality',location='Sublocation'}
         Context.callWithContext('Confirm native location',function(context)
             local props=Binding.makePropertyTable(context)
-            for _,k in ipairs(location.fields) do props[k]=prior[k] end
+            for _,k in ipairs(location.fields) do props[k]=defaults[k] end
             local f=Views.osFactory()
-            local rows={bind_to_object=props,spacing=f:control_spacing(),f:static_text{title='Confirm capture location fields. Blank clears a field. GPS is not changed.'},f:static_text{title=proposal,width_in_chars=65}}
+            local rows={bind_to_object=props,spacing=f:control_spacing(),
+                f:static_text{title='Review proposed capture location. Edit if necessary. Blank clears a field. GPS is not changed.',width_in_chars=75},
+                f:static_text{title='Assign: '..proposal,width_in_chars=75},
+                f:static_text{title='Remove: '..(incorrect~='' and incorrect or '(none)'),width_in_chars=75},
+                f:static_text{title='New keyword definitions: '..#missing},
+                f:static_text{title='Defaults are inferred from the keyword hierarchy; confirm the geographic levels.'}}
             for _,k in ipairs(location.fields) do
-                rows[#rows+1]=f:static_text{title=k}
+                rows[#rows+1]=f:static_text{title=labels[k]..' (current: '..(prior[k]~='' and prior[k] or '(blank)')..')',width_in_chars=75}
                 rows[#rows+1]=f:edit_field{value=Views.bind(k),width_in_chars=55}
             end
-            if Dialogs.presentModalDialog{title='Confirm geographic metadata',contents=f:column(rows),actionVerb='Continue'}=='ok' then
+            if Dialogs.presentModalDialog{title='Confirm geographic metadata',contents=f:column(rows),actionVerb='Apply'}=='ok' then
                 values={}
                 for _,k in ipairs(location.fields) do values[k]=props[k] or ''; assert(#values[k]<=160 and not values[k]:find('[%c]'),'Invalid location field') end
             end
         end)
         if not values then return end
-    end
-    local missing={}
-    local q=proposal
-    while not idx[q] do missing[#missing+1]=q; q=assert(q:match('^(.*)|[^|]+$'),'Managed root missing') end
-    local summary='Assign: '..proposal..'\nRemove: '..(incorrect~='' and incorrect or '(none)')..'\nNew definitions: '..#missing
-    if geo then for _,k in ipairs(location.fields) do summary=summary..'\n'..k..': '..prior[k]..' -> '..values[k] end end
-    if Dialogs.confirm(label..' — confirm edited proposal?',summary,'Apply','Cancel')~='ok' then return end
+    elseif Dialogs.confirm(label..' — confirm edited proposal?',summary,'Apply','Cancel')~='ok' then return end
     local Files=import 'LrFileUtils'
     local prefs=import 'LrPrefs'.prefsForPlugin()
     local root=prefs.batchRoot
