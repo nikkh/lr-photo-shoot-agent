@@ -100,7 +100,7 @@ Tasks.startAsyncTask(function()
             for _,r in ipairs({{'SchemaVersion','1'},{'PluginVersion',version},{'BatchID',batch},{'SelectedCount',#photos},{'PreviewMaxEdge',1600},{'Mode','auto'}}) do row(manifest,r) end
             local sourceNames={}
             for _,source in ipairs(catalog:getActiveSources()) do
-                if type(source.getName)=='function' then sourceNames[#sourceNames+1]=source:getName() end
+                if type(source)~='string' and type(source.getName)=='function' then sourceNames[#sourceNames+1]=source:getName() end
             end
             row(manifest,{'SourceCollections',table.concat(sourceNames,' | ')})
             row(manifest,{'AssessmentRubric','pilot-2'})
