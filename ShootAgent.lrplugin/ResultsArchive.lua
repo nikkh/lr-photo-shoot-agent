@@ -30,7 +30,7 @@ function M.stage(dir,archive,context)
     local names=read(list,4096)
     local seen={}
     for name in names:gmatch('[^\n]+') do
-        assert(name=='results.csv' or name=='result-keywords.csv' or name=='result-removals.csv' or name=='result-assessments.csv' or name=='result-text-corrections.csv' or name=='result-review-issues.csv' or name=='result-review-resolutions.csv' or name=='result-auto-attributes.csv','Unexpected ZIP entry: '..name)
+        assert(name=='results.csv' or name=='result-keywords.csv' or name=='result-removals.csv' or name=='result-assessments.csv' or name=='result-text-corrections.csv' or name=='result-review-issues.csv' or name=='result-review-resolutions.csv' or name=='result-auto-attributes.csv' or name=='result-dynamic-keywords.csv','Unexpected ZIP entry: '..name)
         assert(not seen[name],'Duplicate ZIP entry: '..name)
         seen[name]=true
     end
@@ -42,6 +42,7 @@ function M.stage(dir,archive,context)
     if seen['result-review-issues.csv'] then entries[#entries+1]='result-review-issues.csv' end
     if seen['result-review-resolutions.csv'] then entries[#entries+1]='result-review-resolutions.csv' end
     if seen['result-auto-attributes.csv'] then entries[#entries+1]='result-auto-attributes.csv' end
+    if seen['result-dynamic-keywords.csv'] then entries[#entries+1]='result-dynamic-keywords.csv' end
     for _,name in ipairs(entries) do
         local dest=Paths.child(staging,name)
         -- stdout redirection creates regular files with our chosen names even
