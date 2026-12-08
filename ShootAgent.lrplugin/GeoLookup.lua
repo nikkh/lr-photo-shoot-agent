@@ -11,8 +11,7 @@ local function distance(a,b,c,d)
     local x=math.sin((c-a)*rad/2)^2+math.cos(a*rad)*math.cos(c*rad)*math.sin((d-b)*rad/2)^2
     return 6371*2*math.asin(math.sqrt(math.min(1,math.max(0,x))))
 end
-function M.lookup(path,points,yieldFn)
-    local f=assert(io.open(path,'rb'),'Cannot open GeoNames data')
+function M.lookup(path,points,yieldFn,cache)
     local unique={}
     for _,p in ipairs(points) do
         assert(type(p.latitude)=='number' and type(p.longitude)=='number' and math.abs(p.latitude)<=90 and math.abs(p.longitude)<=180,'Invalid GPS')
@@ -21,11 +20,16 @@ function M.lookup(path,points,yieldFn)
         p.lookupKey=key
     end
     local buckets={}
-    for _,p in pairs(unique) do
+    for key,p in pairs(unique) do
+        if cache and cache[key] then p.best=cache[key].best; p.cached=true end
+        if not p.cached then
         local key=math.floor(p.latitude)
         buckets[key]=buckets[key] or {}
         buckets[key][#buckets[key]+1]=p
+        end
     end
+    if not next(buckets) then return unique end
+    local f=assert(io.open(path,'rb'),'Cannot open GeoNames data')
     local count=0
     for line in f:lines() do
         local r=split(line)
