@@ -3,6 +3,7 @@ local App=import 'LrApplication'
 local Dialogs=import 'LrDialogs'
 local Paths=import 'LrPathUtils'
 local Context=import 'LrFunctionContext'
+local Progress=import 'LrProgressScope'
 local Files=import 'LrFileUtils'
 local prefs=import 'LrPrefs'.prefsForPlugin()
 local M={}
@@ -67,7 +68,9 @@ local function signature(t)
     for k in pairs(t) do a[#a+1]=k end
     table.sort(a); return table.concat(a,'\n')
 end
-local function validate(dir,catalog,resultDir,createdDefinitions)
+local function validate(dir,catalog,resultDir,createdDefinitions,report)
+    report=report or function() end
+    report('Reading batch and result CSV files',0)
     resultDir=resultDir or dir
     local marker=assert(io.open(Paths.child(dir,'COMPLETE.txt'),'rb'),'Original completed batch required'); marker:close()
     local manifest=set(csv(Paths.child(dir,'manifest.csv'),'Key,Value'),'Key')
@@ -225,6 +228,7 @@ local function validate(dir,catalog,resultDir,createdDefinitions)
             textCorrections[c.PhotoID][c.Field]=c
         end
     end
+    report('Checking keyword hierarchy',0.25)
     local exact,byId={},{} 
     local allowed={['~WHAT']=true,['~ATTRIBUTE']=true,['~PHOTOGRAPHY']=true,['~CONTEXT']=true,['~WHERE']=true,['~REVIEW']=true}
     local function walk(k,parent,root)
@@ -288,13 +292,18 @@ local function validate(dir,catalog,resultDir,createdDefinitions)
             automatic[r.PhotoID][#automatic[r.PhotoID]+1]=r
         end
     end
+    report('Indexing catalogue photographs',0.45)
     local photos={}
     for _,p in ipairs(catalog:getAllPhotos()) do photos[tostring(p.localIdentifier)]=p end
     local plan={}
     for id,o in pairs(original) do
         if o.Status=='EXPORTED' then assert(results[id],'Missing result for '..id) end
     end
+    local total,checked=0,0
+    for _ in pairs(results) do total=total+1 end
     for id,r in pairs(results) do
+        checked=checked+1
+        report('Validating photograph '..checked..' of '..total,0.5+0.5*(checked-1)/math.max(1,total))
         local o=assert(original[id],'Photo not in batch: '..id)
         assert(o.Status=='EXPORTED' and r.BatchID==batch and r.PhotoUUID==o.PhotoUUID,'Result identity mismatch: '..id)
         -- Schema 2 is an explicit assertion that the complete classification
@@ -495,9 +504,20 @@ function M.run(apply)
                 archive=matches[1]
             end
             assert(Files.exists(Paths.child(dir,'COMPLETE.txt'))=='file','Place the returned ZIP inside its original completed batch folder')
+            local progress=Progress{title=label..' — validating results',functionContext=context}
+            progress:setCancelable(true)
+            local function preflight(caption,fraction)
+                progress:setCaption(caption)
+                progress:setPortionComplete(fraction,1)
+                Tasks.yield()
+                if progress:isCanceled() then error('Import cancelled before catalogue changes') end
+            end
+            preflight('Opening results archive',0)
             local resultDir=archive and dofile(Paths.child(_PLUGIN.path,'ResultsArchive.lua')).stage(dir,archive,context) or dir
             local catalog=App.activeCatalog()
-            local plan,batch,enrichment=validate(dir,catalog,resultDir)
+            local plan,batch,enrichment=validate(dir,catalog,resultDir,nil,function(c,f) preflight(c,0.05+0.90*f) end)
+            preflight('Validation complete',1)
+            progress:done()
             prefs.lastBatchFolder=dir
             local count,review,green,protected,reclassified,deferred,removed,assessed=0,0,0,0,0,0,0,0
             local textCount,newIssues,autoResolved=0,0,0
@@ -527,6 +547,14 @@ function M.run(apply)
             summary=summary..'\n'..autoTotal..' automatic keyword assignments (may create controlled keywords).'
             if not apply then Dialogs.message(label..' — validation passed',summary,'info'); return end
             if Dialogs.confirm(label..' — apply results?',summary..'\nOnly explicit validated corrections remove keywords or replace existing text. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
+            progress=Progress{title=label..' — importing results',functionContext=context}
+            progress:setCancelable(false)
+            local function stage(caption,portion,yieldNow)
+                progress:setCaption(caption)
+                progress:setPortionComplete(portion,100)
+                if yieldNow then Tasks.yield() end
+            end
+            stage('Preparing audit and recovery records',0,true)
             local autoAudit
             local autoCount=0
             for _,e in ipairs(plan) do for _ in pairs(e.autoPaths) do autoCount=autoCount+1 end end
@@ -596,6 +624,7 @@ function M.run(apply)
                 for _,k in ipairs(catalog:getKeywords()) do walk(k,nil) end
                 return index
             end
+            stage('Planning keyword creation',10,true)
             local initial=indexKeywords()
             local required={}
             for _,e in ipairs(plan) do
@@ -617,7 +646,8 @@ function M.run(apply)
                 return a<b
             end)
             local layout=dofile(Paths.child(_PLUGIN.path,'CollectionLayout.lua'))
-            for _,path in ipairs(ordered) do
+            for i,path in ipairs(ordered) do
+                stage('Creating keyword '..i..' of '..#ordered,15+20*(i-1)/#ordered,true)
                 layout.gate(catalog,'Create classification keyword',function()
                     recovery.verifyBefore(journal)
                     local live=indexKeywords()
@@ -632,10 +662,11 @@ function M.run(apply)
                 local k=assert(indexKeywords()[path],'New keyword missing: '..path)
                 definitions[path]=tostring(k.localIdentifier)
             end
+            stage('Revalidating before catalogue write',35,true)
             local ran=false
             local result=catalog:withWriteAccessDo('Apply Shoot Agent results',function()
                 recovery.verifyBefore(journal)
-                local fresh,b=validate(dir,catalog,resultDir,definitions)
+                local fresh,b=validate(dir,catalog,resultDir,definitions,function(c,f) stage(c,35+20*f,false) end)
                 assert(b==batch and #fresh==#plan,'Batch changed')
                 -- Reject changes to the result proposals after confirmation.
                 for i,e in ipairs(fresh) do
@@ -673,7 +704,8 @@ function M.run(apply)
                     end
                 end
                 local created=indexKeywords()
-                for _,e in ipairs(fresh) do
+                for i,e in ipairs(fresh) do
+                    stage('Applying metadata '..i..' of '..#fresh,55+20*(i-1)/#fresh,false)
                     local p,r=e.photo,e.result
                     for path in pairs(e.autoPaths) do
                         p:addKeyword(assert(created[path],'Keyword missing after creation: '..path))
@@ -695,6 +727,7 @@ function M.run(apply)
                 ran=true
             end)
             assert(ran and (result=='executed' or result==nil),'Write gate did not execute')
+            stage('Verifying committed metadata',75,true)
             local postOK,postErr=Tasks.pcall(function()
             if auditPath then
                 -- Verify direct assignment state after committed write, before marking audit applied.
@@ -720,7 +753,8 @@ function M.run(apply)
                 summary=summary..'\nText correction audit: '..textAuditPath
             end
             local collectionOK,collectionErr=Tasks.pcall(function()
-                for _,e in ipairs(plan) do
+                for i,e in ipairs(plan) do
+                    stage('Checking photograph '..i..' of '..#plan,76+9*(i-1)/#plan,true)
                     local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
                     if e.newLocation then
                         local location=dofile(Paths.child(_PLUGIN.path,'Location.lua'))
@@ -768,21 +802,26 @@ function M.run(apply)
                     assert(marker:write(batch..'\n')); assert(marker:close())
                     summary=summary..'\n'..autoCount..' automatic keyword assignments; audit: '..autoAudit
                 end
+                stage('Finalising recovery journal',85,true)
                 recovery.finish(journal)
                 local photos={}
                 for _,e in ipairs(plan) do
                     assert(e.photo:getPropertyForPlugin(_PLUGIN,'classifiedBatch')==batch,'Imported batch marker missing')
                     photos[#photos+1]=e.photo
                 end
+                stage('Updating Lightroom collections',88,true)
                 local collections=dofile(Paths.child(_PLUGIN.path,'BatchCollections.lua'))
                 collections.ensure(catalog,{[batch]=photos},{[batch]=collections.timestamp(dir,batch)})
                 dofile(Paths.child(_PLUGIN.path,'RefreshGenreMembership.lua')).refresh(catalog,photos)
             end)
             assert(collectionOK,tostring(collectionErr))
             end)
+            stage('Generating verification ZIP',94,true)
             local verificationOK,verification=Tasks.pcall(function()
                 return dofile(Paths.child(_PLUGIN.path,'VerificationExport.lua')).run(catalog,dir,resultDir,batch,plan,postOK and 'Applied' or 'Applied; verification warning',postOK and '' or tostring(postErr),context)
             end)
+            stage('Import finished',100,false)
+            progress:done()
             if verificationOK then
                 summary=summary..'\nVerification ZIP: '..verification
                 local Shell=import 'LrShell'
