@@ -1,6 +1,11 @@
 return {
- schemaVersion=5,
+ schemaVersion=6,
  metadataFieldsForPhotos={
+  {id='photographicIntent',title='Photographic Intent',dataType='string',searchable=true,browsable=true,readOnly=true},
+  {id='photographicIntentSource',title='Intent Source',dataType='string',searchable=true,readOnly=true},
+  {id='aiIntent',title='AI Intent',dataType='string',searchable=true,readOnly=true},
+  {id='aiIntentEvidence',title='Intent Evidence',dataType='string',readOnly=true},
+  {id='intentOverride',title='Manual Intent Override',dataType='string',readOnly=true},
   {id='aiEnrichmentVersion',title='AI Enrichment Version',dataType='string',searchable=true,browsable=true},
   {id='reviewIssueLedger',title='Structured Review Records',dataType='string',searchable=false},
   {id='reviewStatus',title='Review Status',dataType='string',searchable=true,browsable=true},
