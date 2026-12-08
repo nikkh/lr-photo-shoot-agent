@@ -151,9 +151,9 @@ local function individual(catalog,label)
             local suggestion=suggestions.suggest(catalog,p,r)
             props.proposal=suggestion.proposed
             props.incorrect=suggestion.incorrect
-            props.detail=r.reason..'\n\nProposed keyword: '..(r.proposed~='' and r.proposed or '(none)')..
-                '\nIncorrect keyword: '..(r.incorrect~='' and r.incorrect or '(none)')
-            props.decision=canApprove and 'Approved' or (props.proposal~='' and 'Edited' or 'Resolved')
+            props.detail=r.reason..'\n\nProposed keyword: '..(props.proposal~='' and props.proposal or '(none)')..
+                '\nIncorrect keyword: '..(props.incorrect~='' and props.incorrect or '(none)')
+            props.decision=props.proposal~='' and 'Edited' or 'Resolved'
         end
         props:addObserver('key',refresh)
         refresh()
