@@ -157,6 +157,38 @@ function M.closeObsoleteGenres(records,present,date,batch)
     end
     return count
 end
+-- Lightroom searchable strings must be strictly shorter than 512 bytes.
+-- The non-searchable ledger is authoritative; these are display/search summaries.
+local MAX_SEARCH_BYTES=511
+local function boundedSummary(value)
+    if #value<=MAX_SEARCH_BYTES then return value end
+    local suffix='\n[More in Resolve Review Issues]'
+    local n=MAX_SEARCH_BYTES-#suffix
+    -- If the next byte is a UTF-8 continuation, back up to the codepoint boundary.
+    while n>0 do
+        local b=value:byte(n+1)
+        if not b or b<128 or b>=192 then break end
+        n=n-1
+    end
+    return value:sub(1,n)..suffix
+end
+local function boundedCategories(value)
+    if #value<=MAX_SEARCH_BYTES then return value end
+    -- Preserve every category token used by the current Review Smart Collections,
+    -- even when a long legacy group or repeated categories precede it.
+    local priority={}
+    for _,token in ipairs({'Metadata conflict','Species','Subject identification'}) do
+        if value:find(token,1,true) then priority[#priority+1]=token end
+    end
+    local seen,unique={},{}
+    for line in value:gmatch('[^\r\n]+') do
+        if not seen[line] then seen[line]=true; unique[#unique+1]=line end
+    end
+    local compact=table.concat(unique,'\n')
+    if #compact<=MAX_SEARCH_BYTES then return compact end
+    local prefix=table.concat(priority,'\n')
+    return boundedSummary((prefix~='' and prefix..'\n' or '')..compact)
+end
 function M.summary(records)
     local categories,reasons,proposed={}, {}, {}
     local seen={}
@@ -172,8 +204,8 @@ function M.summary(records)
         end
     end
     return {reviewStatus=open>0 and 'Review required' or 'Complete',
-        reviewCategories=table.concat(categories,'\n'),reviewReasons=table.concat(reasons,'\n'),
-        proposedKeywords=table.concat(proposed,'\n'),open=open}
+        reviewCategories=boundedCategories(table.concat(categories,'\n')),reviewReasons=boundedSummary(table.concat(reasons,'\n')),
+        proposedKeywords=boundedSummary(table.concat(proposed,'\n')),open=open}
 end
 function M.write(p,records)
     local summary=M.summary(records)
