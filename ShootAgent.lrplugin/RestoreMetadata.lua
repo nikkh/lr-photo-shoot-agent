@@ -21,7 +21,7 @@ Tasks.startAsyncTask(function()
         local plan,skipped={},0
         for _,e in ipairs(records) do
             local p=photos[e.before.id]
-            if p and journal.same(journal.capture(p),e.after) then
+            if p and journal.same(journal.capture(p,not e.after.schema),e.after) then
                 local valid,changes=Tasks.pcall(function() return journal.plan(e,index) end)
                 if valid then
                     if #changes.add+#changes.remove>0 or next(changes.text) or next(changes.review) then
@@ -31,7 +31,7 @@ Tasks.startAsyncTask(function()
             else skipped=skipped+1 end
         end
         if #plan==0 then Dialogs.message('Restore Previous Metadata','No safe changes to restore. '..skipped..' photographs excluded because metadata or keyword identity changed.','info'); return end
-        local summary=operation..'\n'..#plan..' photographs to restore; '..skipped..' excluded.\nRestore titles, captions, native stars, eligible keyword assignments and review state changed by the operation. Classification history, AI assessments, colour labels and keyword definitions remain intact.'
+        local summary=operation..'\n'..#plan..' photographs to restore; '..skipped..' excluded.\nRestore titles, captions, native stars, eligible keyword assignments and review state changed by the operation. New journals also restore intent, enrichment status and geographic metadata. Older journals do not contain these fields. Classification history, AI assessments, colour labels and keyword definitions remain intact.'
         if Dialogs.confirm('Restore Previous Metadata?',summary,'Restore','Cancel')~='ok' then return end
         local targets={}
         for _,e in ipairs(plan) do targets[#targets+1]=e.photo end
@@ -41,7 +41,7 @@ Tasks.startAsyncTask(function()
             journal.verifyBefore(undo)
             local live=journal.keywordIndex(catalog)
             for _,e in ipairs(plan) do
-                assert(journal.same(journal.capture(e.photo),e.entry.after),'Metadata changed after confirmation')
+                assert(journal.same(journal.capture(e.photo,not e.entry.after.schema),e.entry.after),'Metadata changed after confirmation')
                 e.changes=journal.plan(e.entry,live)
             end
             for _,e in ipairs(plan) do journal.apply(e.photo,e.changes) end
@@ -55,7 +55,7 @@ Tasks.startAsyncTask(function()
             for k,v in pairs(e.entry.before) do if k:match('^keyword:') then expected[k]=v end end
             for k,v in pairs(e.changes.text) do expected[k]=v end
             for k,v in pairs(e.changes.review) do expected[k]=v end
-            assert(journal.same(journal.capture(e.photo),expected),'Restore verification failed; inspect journal before retrying')
+            assert(journal.same(journal.capture(e.photo,not e.entry.after.schema),expected),'Restore verification failed; inspect journal before retrying')
         end
         journal.finish(undo)
         local marker=assert(io.open(path..'.restored','wb'))
