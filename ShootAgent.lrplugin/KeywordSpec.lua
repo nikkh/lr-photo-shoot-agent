@@ -168,5 +168,13 @@ for _,path in ipairs(spec.paths) do if not policy.retired(path) then paths[#path
 paths[#paths+1]='~ATTRIBUTE'
 paths[#paths+1]='~ATTRIBUTE|~Characteristic'
 for _,name in ipairs(policy.characteristics) do paths[#paths+1]='~ATTRIBUTE|~Characteristic|'..name end
+for _,branch in ipairs({
+    {'Viewpoint','Ground level','Low level','Standing eye level','Elevated'},
+    {'Inclination','Looking upwards','Horizontal','Looking downwards','Overhead'}
+}) do
+    local parent='~PHOTOGRAPHY|~'..branch[1]
+    paths[#paths+1]=parent
+    for i=2,#branch do paths[#paths+1]=parent..'|'..branch[i] end
+end
 spec.paths=paths
 return spec
