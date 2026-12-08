@@ -17,6 +17,9 @@ end
 function M.decide(path,confidence,exact,exported,policy)
     local parts=M.parts(path)
     if not parts or not policy.assignable(path) then return nil,'Protected or invalid keyword path' end
+    if path:match('^~PHOTOGRAPHY|~Viewpoint|') or path:match('^~PHOTOGRAPHY|~Inclination|') then
+        return nil,'Use approved viewpoint or inclination vocabulary'
+    end
     if confidence~='High' then return nil,'Identification or placement requires human confirmation' end
     if not exact[parts[1]] or not exported[parts[1]] then return nil,'Managed root unavailable' end
     local prefix=parts[1]
