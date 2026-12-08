@@ -154,7 +154,8 @@ local function individual(catalog,label)
             props.detail=r.reason..'\n\nProposed keyword: '..(props.proposal~='' and props.proposal or '(none)')..
                 '\nIncorrect keyword: '..(props.incorrect~='' and props.incorrect or '(none)')
             if suggestion.alreadyAssigned then props.detail=props.detail..'\nSuggested keyword already directly assigned; confirm to close the issue without a duplicate assignment.' end
-            props.decision=props.proposal~='' and 'Edited' or 'Resolved'
+            if suggestion.notice and suggestion.notice~='' then props.detail=props.detail..'\n'..suggestion.notice end
+            props.decision=(props.proposal~='' or suggestion.requiresEdit) and 'Edited' or 'Resolved'
         end
         props:addObserver('key',refresh)
         refresh()
@@ -175,7 +176,18 @@ local function individual(catalog,label)
         }
         if result=='ok' then chosen=byKey[props.key]; decision=props.decision; manualProposal=props.proposal; manualIncorrect=props.incorrect end
     end)
+    if decision=='Approved' and chosen then
+        local suggestion=suggestions.suggest(catalog,p,chosen)
+        if suggestion.proposed~=chosen.proposed or suggestion.incorrect~=chosen.incorrect or suggestion.requiresEdit then
+            decision='Edited'
+        end
+    end
     if decision=='Edited' then
+        assert(manualProposal and manualProposal~='','Choose a valid current keyword before applying this review')
+        local suggestion=suggestions.suggest(catalog,p,chosen)
+        if suggestion.requiresEdit and chosen.incorrect~='' and suggestion.incorrect=='' and manualIncorrect=='' then
+            assert(Dialogs.confirm('Historical removal unresolved','The old removal path could not be matched to a directly assigned keyword. Apply the selected proposal without removing any keyword?','Apply addition only','Cancel')=='ok','Review cancelled')
+        end
         suggestions.apply(catalog,p,original,records,chosen,manualProposal,manualIncorrect,read,same,writeGate,label)
         return
     end
