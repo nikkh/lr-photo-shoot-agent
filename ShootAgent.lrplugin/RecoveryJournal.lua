@@ -33,7 +33,7 @@ function M.capture(p,legacy)
     if not legacy then
         r.schema='2'
         for _,k in ipairs(extra) do r[k]=p:getPropertyForPlugin(_PLUGIN,k) or '' end
-        for _,k in ipairs(location.fields) do r[k]=p:getRawMetadata(k) or '' end
+        for _,k in ipairs(location.fields) do r[k]=p:getFormattedMetadata(location.sdkKey(k)) or '' end
     end
     for _,field in ipairs(fields) do r[field]=p:getPropertyForPlugin(_PLUGIN,field) or '' end
     local a=assessment.read(p)
@@ -175,7 +175,7 @@ function M.apply(p,changes)
         if k=='rating' then
             v=tonumber(v); assert(v and v>=0 and v<=5 and v==math.floor(v),'Invalid rating in journal')
         end
-        p:setRawMetadata(k,v)
+        p:setRawMetadata(location.sdkKey(k),v)
     end
     for k,v in pairs(changes.review) do p:setPropertyForPlugin(_PLUGIN,k,v) end
 end
