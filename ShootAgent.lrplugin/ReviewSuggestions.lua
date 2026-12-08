@@ -5,6 +5,7 @@ local location=dofile(Paths.child(_PLUGIN.path,'Location.lua'))
 local issues=dofile(Paths.child(_PLUGIN.path,'ReviewIssues.lua'))
 local recovery=dofile(Paths.child(_PLUGIN.path,'RecoveryJournal.lua'))
 local policy=dofile(Paths.child(_PLUGIN.path,'EnrichmentPolicy.lua'))
+local reviewPath=dofile(Paths.child(_PLUGIN.path,'ReviewPath.lua'))
 local function allowed(path)
     local root=path:match('^([^|]+)|')
     if not ({['~WHAT']=true,['~ATTRIBUTE']=true,['~PHOTOGRAPHY']=true,['~CONTEXT']=true,['~WHERE']=true})[root] then return false end
@@ -45,8 +46,20 @@ local function unique(idx,leaf,root)
     return found
 end
 function M.suggest(catalog,p,r)
-    if r.proposed~='' then return {proposed=r.proposed,incorrect=r.incorrect} end
     local idx=index(catalog)
+    if r.proposed~='' then
+        local proposed,note=reviewPath.resolve(r.proposed,idx,allowed,function() return true end,true)
+        local incorrect,oldNote=reviewPath.resolve(r.incorrect,idx,allowed,function(k) return assigned(p,k) end,false)
+        local notes={}
+        if note then notes[#notes+1]=note end
+        if oldNote then notes[#notes+1]='Original removal: '..oldNote end
+        local blocked=proposed=='' or (r.incorrect~='' and incorrect=='') or (proposed~='' and proposed==incorrect)
+        if blocked then
+            notes[#notes+1]='Check the original proposal and removal before applying any correction.'
+        end
+        return {proposed=proposed,incorrect=incorrect,notice=table.concat(notes,'\n'),requiresEdit=blocked,
+            alreadyAssigned=proposed~='' and idx[proposed] and assigned(p,idx[proposed]) or false}
+    end
     local a,b=r.reason:match('Existing locality keyword (.-) appears to be a misspelling of (.-);')
     local old,new
     if a then
