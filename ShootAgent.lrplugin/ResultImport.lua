@@ -417,6 +417,14 @@ local function validate(dir,catalog,resultDir)
         -- A redundant legacy wildlife assignment may be removed by the same
         -- explicit replacement mechanism as any other directly assigned genre.
         -- Neither arbitrary legacy dimensions nor unapproved targets are permitted.
+        if manifest.ViewpointSchema then
+            for _,dimension in ipairs({'Viewpoint','Inclination'}) do
+                local prefix='~PHOTOGRAPHY|~'..dimension..'|'
+                local count=0
+                for path in pairs(finalKeywords) do if path:sub(1,#prefix)==prefix then count=count+1 end end
+                assert(count<=1,'Conflicting '..dimension..' assignments: '..id)
+            end
+        end
         local autoResolved=issues.reconcile(reviewRecords,resolutions[id] or {},issueKeys[id] or {},finalKeywords,batch,os.date('%Y-%m-%d'),genreCorrections)
         local finalText={}
         for _,field in ipairs({'Title','Caption'}) do
