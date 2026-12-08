@@ -115,23 +115,14 @@ function M.suggest(catalog,p,r)
             end
         end
     end
-    -- Historical prose may name a specific former establishment, while the
-    -- catalogue uses a generic former-use term. Never infer a removal here.
-    if not new and r.category=='Metadata conflict' then
+    -- Legacy former-use prose can suggest the characteristic, but must not
+    -- recreate a compound subject. A specific subject may need separate review.
+    if r.category=='Metadata conflict' and not new then
         local reason=r.reason:lower()
         local former=reason:match('former%s+([^.;]+)')
-        if former then
-            local matches={}
-            for path in pairs(idx) do
-                if allowed(path) and path:match('^~WHAT|') then
-                    local leaf=path:match('[^|]+$'):lower()
-                    local kind=leaf:match('^former (.+)$')
-                    if kind and (former==kind or former:sub(-#kind-1)==' '..kind) then
-                        matches[#matches+1]=path
-                    end
-                end
-            end
-            if #matches==1 then new=matches[1]; old=nil end
+        local characteristic='~ATTRIBUTE|~Characteristic|former use'
+        if former and idx[characteristic] and not assigned(p,idx[characteristic]) then
+            new=characteristic; old=nil
         end
     end
     if old and not assigned(p,idx[old]) then old=nil end
