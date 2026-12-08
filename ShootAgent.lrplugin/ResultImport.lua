@@ -101,6 +101,18 @@ local function validate(dir,catalog,resultDir)
             assert(results[id] and o.Status=='EXPORTED' and r.PhotoUUID==o.PhotoUUID and r.BatchID==batch,'Intent identity mismatch')
         end
     else assert(not Files.exists(intentFile),'Fresh intent export required') end
+    local location=dofile(Paths.child(_PLUGIN.path,'Location.lua'))
+    local locationSnapshots,locationResults
+    local locationFile=Paths.child(resultDir,'result-locations.csv')
+    if manifest.LocationSchema then
+        assert(manifest.LocationSchema.Value=='1' and Files.exists(locationFile)=='file','Location results required')
+        locationSnapshots=set(csv(Paths.child(dir,'location-state.csv'),'PhotoID,'..table.concat(location.fields,',')),'PhotoID')
+        locationResults=set(csv(locationFile,location.header),'PhotoID')
+        for id,r in pairs(locationResults) do
+            local o=assert(original[id],'Unknown location photo')
+            assert(results[id] and o.Status=='EXPORTED' and r.PhotoUUID==o.PhotoUUID and r.BatchID==batch,'Location identity mismatch')
+        end
+    else assert(not Files.exists(locationFile),'Fresh location export required') end
     local assessmentSnapshots
     if manifest.AssessmentRubric then
         assert(assessment.supports(manifest.AssessmentRubric.Value),'Unsupported export assessment rubric')
@@ -337,7 +349,17 @@ local function validate(dir,catalog,resultDir)
             incoming={issues.legacy('legacy-incoming:'..batch,r.ReviewCategories,r.ReviewReasons,r.ProposedKeywords,batch)}
         end
         local oldRecords=issues.load(p,saved)
+        local oldLocation,newLocation,locationPath
         local autoPaths={}
+        if locationSnapshots then
+            oldLocation=location.read(p)
+            assert(locationSnapshots[id] and location.same(oldLocation,locationSnapshots[id]),'Location changed since export: '..id)
+            local lr=assert(locationResults[id],'Missing location result: '..id)
+            newLocation,locationPath=location.propose(oldLocation,lr,o,manifest,exact,exported,current)
+            if locationPath and not current[locationPath] then
+                autoPaths[locationPath]={decision=exact[locationPath] and 'existing' or 'create',evidence=lr.Evidence,parent=exact[locationPath:match('^(.*)|[^|]+$')],dynamic=true}
+            end
+        end
         for _,a in ipairs(automatic[id] or {}) do
             local target,decision
             if a.dynamic then target,decision=dynamic.decide(a.KeywordPath,a.Confidence,exact,exported,policy)
@@ -435,7 +457,7 @@ local function validate(dir,catalog,resultDir)
         autoResolved=autoResolved+issues.closeObsoleteGenres(reviewRecords,finalKeywords,os.date('%Y-%m-%d'),batch)
         local reviewSummary=issues.summary(reviewRecords)
         local oldLabel,pick,eligible=workflow(p)
-        plan[#plan+1]={photo=p,result=r,oldIntent=oldIntent,newIntent=newIntent,keys=keys,autoPaths=autoPaths,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
+        plan[#plan+1]={photo=p,result=r,oldLocation=oldLocation,newLocation=newLocation,locationPath=locationPath,oldIntent=oldIntent,newIntent=newIntent,keys=keys,autoPaths=autoPaths,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
@@ -564,6 +586,9 @@ function M.run(apply)
                 -- Reject changes to the result proposals after confirmation.
                 for i,e in ipairs(fresh) do
                     local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
+                    local location=dofile(Paths.child(_PLUGIN.path,'Location.lua'))
+                    assert((e.newLocation==nil)==(plan[i].newLocation==nil) and e.locationPath==plan[i].locationPath,'Location plan changed')
+                    if e.newLocation then assert(location.same(e.oldLocation,plan[i].oldLocation) and location.same(e.newLocation,plan[i].newLocation),'Location plan changed') end
                     assert((e.newIntent==nil)==(plan[i].newIntent==nil),'Intent plan changed')
                     if e.newIntent then assert(intent.same(e.oldIntent,plan[i].oldIntent) and intent.same(e.newIntent,plan[i].newIntent),'Intent plan changed') end
                     assert(state.same(e.saved,plan[i].saved),'Classification state changed after confirmation')
@@ -619,6 +644,7 @@ function M.run(apply)
                     if e.assessment then assessment.write(p,e.assessment,os.date('%Y-%m-%d')) end
                     for _,k in ipairs(e.keys) do p:addKeyword(k) end
                     for _,c in ipairs(e.corrections) do p:removeKeyword(c.old) end
+                    if e.newLocation then dofile(Paths.child(_PLUGIN.path,'Location.lua')).write(p,e.newLocation) end
                     if e.newIntent then dofile(Paths.child(_PLUGIN.path,'Intent.lua')).write(p,e.newIntent) end
                     issues.write(p,e.reviewRecords)
                     p:setPropertyForPlugin(_PLUGIN,'batchHistory',state.append(e.saved,batch))
@@ -655,6 +681,10 @@ function M.run(apply)
             local collectionOK,collectionErr=Tasks.pcall(function()
                 for _,e in ipairs(plan) do
                     local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
+                    if e.newLocation then
+                        local location=dofile(Paths.child(_PLUGIN.path,'Location.lua'))
+                        assert(location.same(location.read(e.photo),e.newLocation),'Location verification failed')
+                    end
                     if e.newIntent then assert(intent.same(intent.read(e.photo),e.newIntent),'Intent verification failed') end
                     assert(issues.read(e.photo)==issues.pack(e.reviewRecords),'Review ledger verification failed')
                     if #e.resolutions>0 then
