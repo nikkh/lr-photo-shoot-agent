@@ -116,11 +116,11 @@ local function individual(catalog,label)
     local original=read(p)
     local records=issues.load(p,original)
     local items,byKey={},{}
-    for _,r in ipairs(records) do
-        if r.status=='Open' then
-            items[#items+1]={title=tostring(#items+1)..' — '..r.category,value=r.key}
-            byKey[r.key]=r
-        end
+    local order=dofile(Paths.child(_PLUGIN.path,'ReviewOrder.lua'))
+    for _,r in ipairs(order.open(records,original.classifiedBatch)) do
+        local hint=r.proposed~='' and (r.incorrect~='' and ' — replacement proposed' or ' — keyword proposed') or ''
+        items[#items+1]={title=tostring(#items+1)..' — '..r.category..hint,value=r.key}
+        byKey[r.key]=r
     end
     if #items==0 then Dialogs.message(label,'No outstanding issues on this photograph.','info'); return end
     local Views=import 'LrView'
