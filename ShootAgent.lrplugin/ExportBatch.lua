@@ -251,6 +251,7 @@ Tasks.startAsyncTask(function()
             progress:setCaption('Extracting photograph metadata')
             Tasks.yield()
             local exported,skipped=0,0
+            local geoPoints={}
             local ids,uuids={},{}
             for i,p in ipairs(photos) do
                 check()
@@ -270,7 +271,10 @@ Tasks.startAsyncTask(function()
                 end
                 local relative,status='','SKIPPED'
                 if rendered[id] then relative='previews/'..id..'.jpg'; status='EXPORTED' end
-                if status=='EXPORTED' then exported=exported+1 else skipped=skipped+1 end
+                if status=='EXPORTED' then
+                    exported=exported+1
+                    if hasGPS(gps) then geoPoints[#geoPoints+1]={id=id,latitude=gps.latitude,longitude=gps.longitude} end
+                else skipped=skipped+1 end
                 row(metadata,{id,uuid,str(fmt('fileName')),str(raw('isVirtualCopy')),str(raw('dateTimeOriginalISO8601')),
                     str(fmt('cameraModel')),str(fmt('lens')),str(fmt('focalLength')),str(fmt('aperture')),
                     str(fmt('shutterSpeed')),str(fmt('isoSpeedRating')),str(raw('fileFormat')),str(raw('rating')),
@@ -309,6 +313,29 @@ Tasks.startAsyncTask(function()
                 Tasks.yield()
             end
             check()
+            local geoFile=open('geo-candidates.csv')
+            row(geoFile,{'PhotoID','GeoNamesID','NearestSettlement','CountryCode','Admin1Code','Admin2Code','DistanceKm','FeatureCode','Status'})
+            local geoPath=prefs.geoNamesFile
+            local geoStatus='Not configured'
+            if type(geoPath)=='string' and Files.exists(geoPath)=='file' and #geoPoints>0 then
+                progress:setCaption('Resolving offline geographic candidates')
+                local lookup=dofile(Paths.child(_PLUGIN.path,'GeoLookup.lua'))
+                local geoOK,found=Tasks.pcall(function() return lookup.lookup(geoPath,geoPoints,function() check(); Tasks.yield() end) end)
+                check()
+                if geoOK then
+                    geoStatus='Candidate lookup completed'
+                    for _,p in ipairs(geoPoints) do
+                        local b=found[p.lookupKey] and found[p.lookupKey].best
+                        if b then row(geoFile,{p.id,b.id,b.name,b.country,b.admin1,b.admin2,string.format('%.3f',b.km),b.feature,'Candidate only'})
+                        else row(geoFile,{p.id,'','','','','','','','No candidate within 25 km'}) end
+                    end
+                else
+                    geoStatus='Lookup failed'
+                    row(errors,{'','GeoNames','Offline lookup failed: '..tostring(found)})
+                end
+            elseif #geoPoints==0 then geoStatus='No exported GPS photographs' end
+            row(manifest,{'GeoLookupStatus',geoStatus})
+            assert(geoFile:flush())
             row(manifest,{'ExportedCount',exported}); row(manifest,{'SkippedCount',skipped})
             row(manifest,{'OptionalMetadataErrors',optionalErrors})
             row(manifest,{'KeywordExtractionSeconds',string.format('%.2f',keywordSeconds)})
@@ -329,7 +356,7 @@ Tasks.startAsyncTask(function()
             local archive=Paths.child(dir,Paths.leafName(dir)..'.zip')
             local partial=Paths.child(dir,'upload-partial.zip')
             assert(not Files.exists(archive) and not Files.exists(partial),'Archive already exists')
-            local command='cd '..quote(dir)..' && /usr/bin/zip -q -r '..quote(partial)..' manifest.csv metadata.csv keywords.csv assignments.csv errors.csv review-context.csv intent-state.csv location-state.csv COMPLETE.txt previews'
+            local command='cd '..quote(dir)..' && /usr/bin/zip -q -r '..quote(partial)..' manifest.csv metadata.csv keywords.csv assignments.csv errors.csv review-context.csv intent-state.csv location-state.csv geo-candidates.csv COMPLETE.txt previews'
             assert(Tasks.execute(command)==0,'ZIP creation failed; original batch folder retained: '..dir)
             local zipSeconds=Date.currentTime()-zipStart
             progress:setPortionComplete(98,100)
