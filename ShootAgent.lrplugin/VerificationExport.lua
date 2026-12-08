@@ -45,7 +45,8 @@ function M.run(catalog,dir,resultDir,batch,plan,status,detail,context)
     end
     for _,n in ipairs({'manifest.csv','metadata.csv','keywords.csv','assignments.csv','review-context.csv','classification-state.csv','assessment-state.csv','review-state.csv','intent-state.csv','location-state.csv','geo-candidates.csv'}) do copy(dir,n,'before-'..n) end
     for _,n in ipairs({'results.csv','result-keywords.csv','result-removals.csv','result-assessments.csv','result-text-corrections.csv','result-review-issues.csv','result-review-resolutions.csv','result-auto-attributes.csv','result-dynamic-keywords.csv','result-intent.csv','result-locations.csv'}) do copy(resultDir,n,'requested-'..n) end
-    local version=dofile(Paths.child(_PLUGIN.path,'Info.lua')).LrPluginName
+    local v=dofile(Paths.child(_PLUGIN.path,'Info.lua')).VERSION
+    local version=string.format('%d.%d.%d.%d',v.major,v.minor,v.revision,v.build)
     local manifest=open('verification-manifest.csv',{'Key','Value'})
     for _,r in ipairs({{'SchemaVersion','1'},{'BatchID',batch},{'PluginVersion',version},{'Outcome',status},{'Detail',str(detail)},{'ReadbackTime',os.date('!%Y-%m-%dT%H:%M:%SZ')},{'PhotoCount',#plan}}) do row(manifest,r) end
     local fields={'reviewStatus','reviewCategories','reviewReasons','proposedKeywords','reviewIssueLedger','classifiedBatch','batchHistory','aiEnrichmentVersion','photographicIntent','photographicIntentSource','aiIntent','aiIntentEvidence','intentOverride'}
@@ -97,7 +98,7 @@ function M.run(catalog,dir,resultDir,batch,plan,status,detail,context)
     end
     for _,s in ipairs(catalog:getChildCollectionSets()) do
         local n=s:getName()
-        if n=='Photo Shoot Agent' or n=='Photo Shoot Agent - Testing' or n=='Workflow' or n=='AI Ratings' or n=='Shoot Classification Batches' or n=='Photo Shoot Agent - Genre Migration' then collections(s,n..' / ') end
+        if n=='Photographic Library' or n=='Photo Shoot Agent' or n=='Photo Shoot Agent - Testing' or n=='Workflow' or n=='AI Ratings' or n=='Shoot Classification Batches' or n=='Photo Shoot Agent - Genre Migration' then collections(s,n..' / ') end
     end
     for _,f in ipairs({manifest,actual,assignments,expected,protected,hierarchy,members}) do assert(f:close()) end
     local archive=Paths.child(dir,'ShootBatch-'..batch:sub(1,8)..'-verification-'..UUID.generateUUID():sub(1,8)..'.zip')
