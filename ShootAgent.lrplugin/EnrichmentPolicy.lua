@@ -22,6 +22,8 @@ return M
 )
         if leaf:match('^former ') or leaf=='boarded-up building' or leaf=='repurposed building' then return false end
     end
+    local country=p:match('^~where|([^|]+)')
+    if country and ({uk=true,england=true,scotland=true,wales=true,['northern ireland']=true,usa=true})[country] then return false end
     return true
 end
 return M
