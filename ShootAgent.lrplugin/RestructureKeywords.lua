@@ -140,20 +140,17 @@ local function execute(catalog,plan,expected,initial,before)
     for _,e in ipairs(plan) do
         local current=snapshot(catalog)
         local n=current[e.p]; local k=n and n.obj
+        gate(catalog,'Restructure keyword: '..e.op,function()
         if e.op=='CREATE' then
             local parent=assert(current[parentPath(e.p)]).obj
             assert(catalog:createKeyword(leaf(e.p),{},false,parent,false),'Create failed: '..e.p)
-            local created=assert(snapshot(catalog)[e.p],'Created keyword missing')
-            newIDs[e.p]=created.id
         elseif e.op=='RENAME' then
             assert(k and type(k.setAttributes)=='function','Rename unsupported')
             assert(k:setAttributes{keywordName=e.v,ignoreCase=false}~=false,'Rename rejected')
-            assert(k:getName()==e.v,'Rename not applied: '..e.p)
         elseif e.op=='MOVE' then
             assert(k and type(k.setParent)=='function','Move unsupported')
             local dest=assert(current[e.v]).obj
             k:setParent(dest)
-            assert(k:getParent() and k:getParent().localIdentifier==dest.localIdentifier,'Move not applied')
         elseif e.op=='EXPORT' then
             assert(k:setAttributes{includeOnExport=e.v=='true'}~=false,'Export setting rejected')
         elseif e.op=='MERGE' then
@@ -165,6 +162,16 @@ local function execute(catalog,plan,expected,initial,before)
                     -- Source assignment deliberately retained until native manual deletion.
                 end
             end
+        end
+        end)
+        -- Lightroom keyword reads may not reflect pending writes until the gate returns.
+        local after=snapshot(catalog)
+        if e.op=='CREATE' then
+            assert(after[e.p],'Created keyword missing: '..e.p)
+        elseif e.op=='RENAME' or e.op=='MOVE' then
+            assert(after[e.target] and after[e.target].id==n.id,'Committed '..e.op..' not verified: '..e.p)
+        elseif e.op=='EXPORT' then
+            assert(after[e.p] and after[e.p].export==(e.v=='true'),'Committed export flag not verified: '..e.p)
         end
     end
     local actual=snapshot(catalog)
@@ -202,8 +209,8 @@ function M.run(apply)
                         end
                     end
                 end
-                if Dialogs.confirm('Apply keyword restructuring?',summary..'\nTake a current catalogue backup first. Smart Collection rules and stored review paths are not rewritten.','Apply','Cancel')~='ok' then return end
-                gate(catalog,'Restructure keyword hierarchy',function() execute(catalog,plan,expected,initial,before) end)
+                if Dialogs.confirm('Apply keyword restructuring?',summary..'\nEach operation commits separately; earlier operations may remain if a later one fails. Take a current catalogue backup first. Smart Collection rules and stored review paths are not rewritten.','Apply','Cancel')~='ok' then return end
+                execute(catalog,plan,expected,initial,before)
                 Dialogs.message('Restructuring verified',summary..'\nKeyword paths, attributes and photo assignments verified.','info')
             end)
         end)
