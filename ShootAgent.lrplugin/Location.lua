@@ -43,6 +43,8 @@ function M.propose(old,r,o,manifest,exact,exported,current)
     if path=='' then return t,nil end
     assert(#path<=512 and path:match('^~WHERE|[^|]+') and not path:find('[%c]') and not path:find('||',1,true) and path:sub(-1)~='|','Invalid geographic path')
     assert(exact['~WHERE'] and exported['~WHERE'],'Existing geographic root required')
+    local country=path:match('^~WHERE|([^|]+)'):lower()
+    assert(not ({['uk']=true,['england']=true,['scotland']=true,['wales']=true,['northern ireland']=true,['usa']=true})[country],'Use canonical sovereign-country geography')
     local prefix='~WHERE'
     local depth=0
     for part in path:sub(8):gmatch('[^|]+') do
