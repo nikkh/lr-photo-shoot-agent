@@ -5,6 +5,7 @@ local Context=import 'LrFunctionContext'
 local Tasks=import 'LrTasks'
 local Paths=import 'LrPathUtils'
 local commands={
+    {title='Geography — Configure offline geographic database',value='ConfigureGeography.lua'},
     {title='Keywords — Preview unused keyword definitions',value='PruneKeywords.lua'},
     {title='Collections — Create Photographic Library',value='IntentCollections.lua'},
     {title='Testing — Create Test Collections',value='CreateTestCollections.lua'},
