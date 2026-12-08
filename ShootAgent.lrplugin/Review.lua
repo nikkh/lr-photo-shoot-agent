@@ -153,6 +153,7 @@ local function individual(catalog,label)
             props.incorrect=suggestion.incorrect
             props.detail=r.reason..'\n\nProposed keyword: '..(props.proposal~='' and props.proposal or '(none)')..
                 '\nIncorrect keyword: '..(props.incorrect~='' and props.incorrect or '(none)')
+            if suggestion.alreadyAssigned then props.detail=props.detail..'\nSuggested keyword already directly assigned; confirm to close the issue without a duplicate assignment.' end
             props.decision=props.proposal~='' and 'Edited' or 'Resolved'
         end
         props:addObserver('key',refresh)
