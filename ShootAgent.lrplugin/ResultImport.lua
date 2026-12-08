@@ -224,7 +224,25 @@ local function validate(dir,catalog,resultDir)
         if exact[path] and genrePolicy.allowed(path) then approved[path]=true end
     end
     local auto=dofile(Paths.child(_PLUGIN.path,'AutoAttributes.lua'))
+    local dynamic=dofile(Paths.child(_PLUGIN.path,'DynamicKeywords.lua'))
     local automatic,autoSeen={},{}
+    local dynamicFile=Paths.child(resultDir,'result-dynamic-keywords.csv')
+    if Files.exists(dynamicFile)=='file' then
+        assert(manifest.DynamicKeywordSchema and manifest.DynamicKeywordSchema.Value=='1','Fresh dynamic keyword export required')
+        for _,r in ipairs(csv(dynamicFile,dynamic.header)) do
+            local o=assert(original[r.PhotoID],'Unknown dynamic keyword photo')
+            assert(results[r.PhotoID] and o.Status=='EXPORTED' and r.PhotoUUID==o.PhotoUUID and r.BatchID==batch,'Dynamic keyword identity mismatch')
+            assert(dynamic.parts(r.KeywordPath) and policy.assignable(r.KeywordPath),'Protected or invalid dynamic keyword path')
+            assert(r.Confidence=='High' or r.Confidence=='Uncertain','Invalid confidence')
+            assert(r.Evidence:match('%S') and #r.Evidence<=1024 and not r.Evidence:find('%z'),'Evidence required')
+            autoSeen[r.PhotoID]=autoSeen[r.PhotoID] or {}
+            assert(not autoSeen[r.PhotoID][r.KeywordPath],'Duplicate dynamic keyword')
+            autoSeen[r.PhotoID][r.KeywordPath]=true
+            r.dynamic=true
+            automatic[r.PhotoID]=automatic[r.PhotoID] or {}
+            automatic[r.PhotoID][#automatic[r.PhotoID]+1]=r
+        end
+    end
     local autoFile=Paths.child(resultDir,'result-auto-attributes.csv')
     if Files.exists(autoFile)=='file' then
         assert(manifest.AutoAttributeSchema and manifest.AutoAttributeSchema.Value=='1','Fresh auto-attribute export required')
@@ -303,7 +321,9 @@ local function validate(dir,catalog,resultDir)
         local oldRecords=issues.load(p,saved)
         local autoPaths={}
         for _,a in ipairs(automatic[id] or {}) do
-            local target,decision=auto.decide(a.KeywordPath,a.Confidence,exact,exported)
+            local target,decision
+            if a.dynamic then target,decision=dynamic.decide(a.KeywordPath,a.Confidence,exact,exported,policy)
+            else target,decision=auto.decide(a.KeywordPath,a.Confidence,exact,exported) end
             local blocked=false
             for _,old in ipairs(oldRecords) do
                 if old.proposed==a.KeywordPath and (old.status=='Declined' or old.status=='Open') then blocked=true end
@@ -312,7 +332,7 @@ local function validate(dir,catalog,resultDir)
             if not blocked then
                 if target then
                     if not current[target] and not (additions[id] or {})[target] then
-                        autoPaths[target]={decision=decision,evidence=a.Evidence,parent=exact[target:match('^(.*)|[^|]+$')]}
+                        autoPaths[target]={decision=decision,evidence=a.Evidence,parent=exact[target:match('^(.*)|[^|]+$')],dynamic=a.dynamic}
                     end
                 else
                     local key='auto-attribute:'..a.KeywordPath:gsub('[^%w_.:%-]','_')
@@ -367,6 +387,7 @@ local function validate(dir,catalog,resultDir)
         local finalKeywords={}
         for path in pairs(current) do finalKeywords[path]=true end
         for path in pairs(additions[id] or {}) do finalKeywords[path]=true end
+        for path in pairs(autoPaths) do finalKeywords[path]=true end
         for path in pairs(removals[id] or {}) do finalKeywords[path]=nil end
         for _,c in ipairs(resolutions[id] or {}) do assert(existingIssueKeys[c.IssueKey],'Cannot resolve newly raised issue') end
         local genreCorrections={}
@@ -450,7 +471,7 @@ function M.run(apply)
             summary=summary..'\n'..textCount..' explicit title/caption corrections.'
             local autoTotal=0
             for _,e in ipairs(plan) do for _ in pairs(e.autoPaths) do autoTotal=autoTotal+1 end end
-            summary=summary..'\n'..autoTotal..' automatic attribute assignments (may create controlled keywords).'
+            summary=summary..'\n'..autoTotal..' automatic keyword assignments (may create controlled keywords).'
             if not apply then Dialogs.message(label..' — validation passed',summary,'info'); return end
             if Dialogs.confirm(label..' — apply results?',summary..'\nOnly explicit validated corrections remove keywords or replace existing text. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
             local autoAudit
@@ -535,7 +556,7 @@ function M.run(apply)
                     assert(signature(e.autoPaths)==signature(plan[i].autoPaths),'Automatic attribute plan changed')
                     for path,a in pairs(e.autoPaths) do
                         local old=plan[i].autoPaths[path]
-                        assert(a.decision==old.decision and a.evidence==old.evidence and a.parent.localIdentifier==old.parent.localIdentifier,'Automatic attribute evidence or parent changed')
+                        assert(a.decision==old.decision and a.evidence==old.evidence and a.dynamic==old.dynamic and ((not a.parent and not old.parent) or (a.parent and old.parent and a.parent.localIdentifier==old.parent.localIdentifier)),'Automatic attribute evidence or parent changed')
                     end
                     assert(#e.corrections==#plan[i].corrections,'Correction plan changed')
                     for j,c in ipairs(e.corrections) do
@@ -544,13 +565,21 @@ function M.run(apply)
                     end
                 end
                 local created={}
+                local function index(k,prefix)
+                    local path=prefix and prefix..'|'..k:getName() or k:getName()
+                    created[path]=k
+                    for _,child in ipairs(k:getChildren()) do index(child,path) end
+                end
+                for _,k in ipairs(catalog:getKeywords()) do index(k,nil) end
+                local dynamic=dofile(Paths.child(_PLUGIN.path,'DynamicKeywords.lua'))
                 for _,e in ipairs(fresh) do
                     local p,r=e.photo,e.result
                     for path,a in pairs(e.autoPaths) do
                         local k=created[path]
                         if not k then
                             local name=path:match('[^|]+$')
-                            k=assert(catalog:createKeyword(name,{},true,a.parent,true),'Cannot obtain automatic attribute')
+                            if a.dynamic then k=dynamic.ensure(catalog,path,created)
+                            else k=assert(catalog:createKeyword(name,{},true,a.parent,true),'Cannot obtain automatic attribute') end
                             created[path]=k
                         end
                         p:addKeyword(k)
@@ -624,15 +653,17 @@ function M.run(apply)
                     for _,e in ipairs(plan) do
                         local present={}
                         for _,k in ipairs(e.photo:getRawMetadata('keywords') or {}) do
-                            local parent=k:getParent()
-                            local root=parent and parent:getParent()
-                            if root then present[root:getName()..'|'..parent:getName()..'|'..k:getName()]=true end
+                            local function pathOf(keyword)
+                                local parent=keyword:getParent()
+                                return parent and pathOf(parent)..'|'..keyword:getName() or keyword:getName()
+                            end
+                            present[pathOf(k)]=true
                         end
-                        for path in pairs(e.autoPaths) do assert(present[path],'Automatic attribute verification failed: '..path) end
+                        for path in pairs(e.autoPaths) do assert(present[path],'Automatic keyword verification failed: '..path) end
                     end
                     local marker=assert(io.open(autoAudit..'.applied','wb'))
                     assert(marker:write(batch..'\n')); assert(marker:close())
-                    summary=summary..'\n'..autoCount..' automatic attribute assignments; audit: '..autoAudit
+                    summary=summary..'\n'..autoCount..' automatic keyword assignments; audit: '..autoAudit
                 end
                 recovery.finish(journal)
                 local photos={}
