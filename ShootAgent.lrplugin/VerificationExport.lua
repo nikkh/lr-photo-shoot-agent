@@ -72,7 +72,7 @@ function M.run(catalog,dir,resultDir,batch,plan,status,detail,context)
         local p=e.photo
         local id=tostring(p.localIdentifier)
         local gps=p:getRawMetadata('gps') or {}
-        local vals={id,str(p:getRawMetadata('uuid')),str(p:getFormattedMetadata('title')),str(p:getFormattedMetadata('caption')),str(p:getRawMetadata('rating')),str(p:getRawMetadata('pickStatus')),str(p:getRawMetadata('colorNameForLabel')),str(gps.latitude),str(gps.longitude),str(p:getRawMetadata('country')),str(p:getRawMetadata('state')),str(p:getRawMetadata('city')),str(p:getRawMetadata('location'))}
+        local vals={id,str(p:getRawMetadata('uuid')),str(p:getFormattedMetadata('title')),str(p:getFormattedMetadata('caption')),str(p:getRawMetadata('rating')),str(p:getRawMetadata('pickStatus')),str(p:getRawMetadata('colorNameForLabel')),str(gps.latitude),str(gps.longitude),str(p:getFormattedMetadata('country')),str(p:getFormattedMetadata('stateProvince')),str(p:getFormattedMetadata('city')),str(p:getFormattedMetadata('location'))}
         for _,k in ipairs(fields) do vals[#vals+1]=str(p:getPropertyForPlugin(_PLUGIN,k)) end
         local a=assessment.read(p)
         for _,k in ipairs(assessment.fields) do vals[#vals+1]=str(a[k]) end
