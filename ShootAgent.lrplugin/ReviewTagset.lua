@@ -2,6 +2,9 @@ return {
  title='Photo Shoot Agent',
  id='shootAgentReview',
  items={
+  { 'com.nikkh.lr-photo-shoot-agent.photographicIntent' },
+  { 'com.nikkh.lr-photo-shoot-agent.photographicIntentSource' },
+  { 'com.nikkh.lr-photo-shoot-agent.aiIntentEvidence', height_in_lines=3 },
   { 'com.nikkh.lr-photo-shoot-agent.aiEnrichmentVersion' },
   'com.adobe.filename','com.adobe.title','com.adobe.caption',
   { 'com.nikkh.lr-photo-shoot-agent.reviewStatus' },
