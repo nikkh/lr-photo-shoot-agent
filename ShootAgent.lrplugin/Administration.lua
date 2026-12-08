@@ -7,7 +7,8 @@ local Paths=import 'LrPathUtils'
 local commands={
     {title='Geography — Configure offline geographic database',value='ConfigureGeography.lua'},
     {title='Keywords — Preview unused keyword definitions',value='PreviewUnusedKeywords.lua'},
-    {title='Keywords — Delete unused keyword definitions',value='DeleteUnusedKeywords.lua'},
+    {title='Keywords — Preview hierarchy restructuring',value='PreviewRestructure.lua'},
+    {title='Keywords — Apply hierarchy restructuring',value='ApplyRestructure.lua'},
     {title='Collections — Create Photographic Library',value='IntentCollections.lua'},
     {title='Testing — Create Test Collections',value='CreateTestCollections.lua'},
     {title='Keywords — Retire production keyword assignments',value='RetireProductionKeywords.lua'},
