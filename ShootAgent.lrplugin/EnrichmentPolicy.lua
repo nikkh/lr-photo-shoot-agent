@@ -10,6 +10,6 @@ function M.retired(path)
     return false
 end
 function M.assignable(path)
-    return not M.retired(path) and not path:lower():match('^~photography|~project|')
+    return not M.retired(path) and not path:lower():match('^~photography|~project|') and not path:lower():match('^~what|~concept|')
 end
 return M
