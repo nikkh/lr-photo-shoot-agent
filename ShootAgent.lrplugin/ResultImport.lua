@@ -67,7 +67,7 @@ local function signature(t)
     for k in pairs(t) do a[#a+1]=k end
     table.sort(a); return table.concat(a,'\n')
 end
-local function validate(dir,catalog,resultDir)
+local function validate(dir,catalog,resultDir,createdDefinitions)
     resultDir=resultDir or dir
     local marker=assert(io.open(Paths.child(dir,'COMPLETE.txt'),'rb'),'Original completed batch required'); marker:close()
     local manifest=set(csv(Paths.child(dir,'manifest.csv'),'Key,Value'),'Key')
@@ -237,6 +237,11 @@ local function validate(dir,catalog,resultDir)
         for _,child in ipairs(k:getChildren()) do walk(child,path,root or name) end
     end
     for _,k in ipairs(catalog:getKeywords()) do walk(k,nil,nil) end
+    -- Only definitions created by this import may extend its export vocabulary.
+    for path,id in pairs(createdDefinitions or {}) do
+        assert(exact[path] and tostring(exact[path].localIdentifier)==id,'New definition changed: '..path)
+        exported[path]={KeywordPath=path,IncludeOnExport=tostring(exact[path]:getAttributes().includeOnExport)}
+    end
     local spec=dofile(Paths.child(_PLUGIN.path,'KeywordSpec.lua'))
     local genrePolicy=dofile(Paths.child(_PLUGIN.path,'GenrePolicy.lua'))
     local policy=dofile(Paths.child(_PLUGIN.path,'EnrichmentPolicy.lua'))
@@ -579,9 +584,58 @@ function M.run(apply)
             local targets={}
             for _,e in ipairs(plan) do targets[#targets+1]=e.photo end
             local journal=recovery.prepare(dir,targets,'Classification '..batch)
+            local definitions={}
+            local function indexKeywords()
+                local index={}
+                local function walk(k,parent)
+                    local path=parent and parent..'|'..k:getName() or k:getName()
+                    assert(not index[path],'Duplicate keyword path: '..path)
+                    index[path]=k
+                    for _,c in ipairs(k:getChildren()) do walk(c,path) end
+                end
+                for _,k in ipairs(catalog:getKeywords()) do walk(k,nil) end
+                return index
+            end
+            local initial=indexKeywords()
+            local required={}
+            for _,e in ipairs(plan) do
+                for path in pairs(e.autoPaths) do
+                    local q=path
+                    while q and not initial[q] do
+                        required[q]=true
+                        q=q:match('^(.*)|[^|]+$')
+                    end
+                    assert(q,'Missing managed root')
+                end
+            end
+            local ordered={}
+            for path in pairs(required) do ordered[#ordered+1]=path end
+            table.sort(ordered,function(a,b)
+                local _,ad=a:gsub('|','')
+                local _,bd=b:gsub('|','')
+                if ad~=bd then return ad<bd end
+                return a<b
+            end)
+            local layout=dofile(Paths.child(_PLUGIN.path,'CollectionLayout.lua'))
+            for _,path in ipairs(ordered) do
+                layout.gate(catalog,'Create classification keyword',function()
+                    recovery.verifyBefore(journal)
+                    local live=indexKeywords()
+                    assert(not live[path],'Keyword appeared after confirmation: '..path)
+                    local parent,name=path:match('^(.*)|([^|]+)$')
+                    local p=assert(live[parent],'Missing parent: '..parent)
+                    if initial[parent] then assert(p.localIdentifier==initial[parent].localIdentifier,'Parent changed')
+                    else assert(tostring(p.localIdentifier)==definitions[parent],'New parent changed') end
+                    for _,k in ipairs(p:getChildren()) do assert(k:getName():lower()~=name:lower(),'Case-conflicting keyword') end
+                    assert(catalog:createKeyword(name,{},name:sub(1,1)~='~',p,false),'Keyword creation failed: '..path)
+                end)
+                local k=assert(indexKeywords()[path],'New keyword missing: '..path)
+                definitions[path]=tostring(k.localIdentifier)
+            end
+            local ran=false
             local result=catalog:withWriteAccessDo('Apply Shoot Agent results',function()
                 recovery.verifyBefore(journal)
-                local fresh,b=validate(dir,catalog,resultDir)
+                local fresh,b=validate(dir,catalog,resultDir,definitions)
                 assert(b==batch and #fresh==#plan,'Batch changed')
                 -- Reject changes to the result proposals after confirmation.
                 for i,e in ipairs(fresh) do
@@ -610,7 +664,7 @@ function M.run(apply)
                     assert(signature(e.autoPaths)==signature(plan[i].autoPaths),'Automatic attribute plan changed')
                     for path,a in pairs(e.autoPaths) do
                         local old=plan[i].autoPaths[path]
-                        assert(a.decision==old.decision and a.evidence==old.evidence and a.dynamic==old.dynamic and ((not a.parent and not old.parent) or (a.parent and old.parent and a.parent.localIdentifier==old.parent.localIdentifier)),'Automatic attribute evidence or parent changed')
+                        assert((a.decision==old.decision or (old.decision=='create' and a.decision=='existing' and definitions[path])) and a.evidence==old.evidence and a.dynamic==old.dynamic and ((not a.parent and not old.parent) or (a.parent and old.parent and a.parent.localIdentifier==old.parent.localIdentifier) or (a.parent and not old.parent and definitions[path:match('^(.*)|[^|]+$')]==tostring(a.parent.localIdentifier))),'Automatic attribute evidence or parent changed')
                     end
                     assert(#e.corrections==#plan[i].corrections,'Correction plan changed')
                     for j,c in ipairs(e.corrections) do
@@ -618,25 +672,11 @@ function M.run(apply)
                         assert(c.path==old.path and c.replacement==old.replacement and c.reason==old.reason and c.old.localIdentifier==old.old.localIdentifier and c.new.localIdentifier==old.new.localIdentifier,'Correction plan changed')
                     end
                 end
-                local created={}
-                local function index(k,prefix)
-                    local path=prefix and prefix..'|'..k:getName() or k:getName()
-                    created[path]=k
-                    for _,child in ipairs(k:getChildren()) do index(child,path) end
-                end
-                for _,k in ipairs(catalog:getKeywords()) do index(k,nil) end
-                local dynamic=dofile(Paths.child(_PLUGIN.path,'DynamicKeywords.lua'))
+                local created=indexKeywords()
                 for _,e in ipairs(fresh) do
                     local p,r=e.photo,e.result
-                    for path,a in pairs(e.autoPaths) do
-                        local k=created[path]
-                        if not k then
-                            local name=path:match('[^|]+$')
-                            if a.dynamic then k=dynamic.ensure(catalog,path,created)
-                            else k=assert(catalog:createKeyword(name,{},true,a.parent,true),'Cannot obtain automatic attribute') end
-                            created[path]=k
-                        end
-                        p:addKeyword(k)
+                    for path in pairs(e.autoPaths) do
+                        p:addKeyword(assert(created[path],'Keyword missing after creation: '..path))
                     end
                     if r.Title~='' then p:setRawMetadata('title',r.Title) end
                     if r.Caption~='' then p:setRawMetadata('caption',r.Caption) end
@@ -652,8 +692,9 @@ function M.run(apply)
                     if enrichment~='' then p:setPropertyForPlugin(_PLUGIN,'aiEnrichmentVersion',enrichment) end
                     if e.eligible and e.oldLabel~='green' then p:setRawMetadata('colorNameForLabel','green') end
                 end
+                ran=true
             end)
-            assert(result=='executed' or result==nil,'Write gate did not execute')
+            assert(ran and (result=='executed' or result==nil),'Write gate did not execute')
             local postOK,postErr=Tasks.pcall(function()
             if auditPath then
                 -- Verify direct assignment state after committed write, before marking audit applied.
