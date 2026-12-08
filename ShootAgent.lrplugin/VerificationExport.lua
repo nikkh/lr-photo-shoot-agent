@@ -43,7 +43,7 @@ function M.run(catalog,dir,resultDir,batch,plan,status,detail,context)
             names[#names+1]=dest
         end
     end
-    for _,n in ipairs({'manifest.csv','metadata.csv','keywords.csv','assignments.csv','review-context.csv','classification-state.csv','assessment-state.csv','review-state.csv','intent-state.csv'}) do copy(dir,n,'before-'..n) end
+    for _,n in ipairs({'manifest.csv','metadata.csv','keywords.csv','assignments.csv','review-context.csv','classification-state.csv','assessment-state.csv','review-state.csv','intent-state.csv','location-state.csv'}) do copy(dir,n,'before-'..n) end
     for _,n in ipairs({'results.csv','result-keywords.csv','result-removals.csv','result-assessments.csv','result-text-corrections.csv','result-review-issues.csv','result-review-resolutions.csv','result-auto-attributes.csv','result-dynamic-keywords.csv','result-intent.csv','result-locations.csv'}) do copy(resultDir,n,'requested-'..n) end
     local version=dofile(Paths.child(_PLUGIN.path,'Info.lua')).LrPluginName
     local manifest=open('verification-manifest.csv',{'Key','Value'})
