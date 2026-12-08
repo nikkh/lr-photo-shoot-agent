@@ -76,7 +76,18 @@ function M.suggest(catalog,p,r)
             local matches={}
             for path in pairs(idx) do
                 if allowed(path) and path:match('^~WHAT|') then
-                    local leaf=path:match('[^|]+
+                    local leaf=path:match('[^|]+$'):lower()
+                    local kind=leaf:match('^former (.+)$')
+                    if kind and (former==kind or former:sub(-#kind-1)==' '..kind) then
+                        matches[#matches+1]=path
+                    end
+                end
+            end
+            if #matches==1 then new=matches[1]; old=nil end
+        end
+    end
+    if old and not assigned(p,idx[old]) then old=nil end
+    return {proposed=new or '',incorrect=old or '',alreadyAssigned=new and idx[new] and assigned(p,idx[new]) or false}
 end
 function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,gate,label)
     assert(allowed(proposal),'Invalid or protected proposed path')
