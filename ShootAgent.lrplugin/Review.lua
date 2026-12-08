@@ -186,7 +186,7 @@ local function individual(catalog,label)
         assert(manualProposal and manualProposal~='','Choose a valid current keyword before applying this review')
         local suggestion=suggestions.suggest(catalog,p,chosen)
         if suggestion.requiresEdit and chosen.incorrect~='' and suggestion.incorrect=='' and manualIncorrect=='' then
-            assert(Dialogs.confirm('Historical removal unresolved','The old removal path could not be matched to a directly assigned keyword. Apply the selected proposal without removing any keyword?','Apply addition only','Cancel')=='ok','Review cancelled')
+            if Dialogs.confirm('Historical removal unresolved','The old removal path could not be matched to a directly assigned keyword. Apply the selected proposal without removing any keyword?','Apply addition only','Cancel')~='ok' then return end
         end
         suggestions.apply(catalog,p,original,records,chosen,manualProposal,manualIncorrect,read,same,writeGate,label)
         return
