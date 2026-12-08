@@ -68,6 +68,39 @@ function M.propose(old,r,o,manifest,exact,exported,current)
     end
     return t,path
 end
+-- Review defaults are suggestions, not automatic geocoding. UK paths have
+-- an extra constituent-country level. Elsewhere hierarchy depth varies.
+-- Preserve a pre-existing lower-level value only when the higher levels agree.
+function M.reviewDefaults(path, prior)
+    local parts={}
+    for part in path:gmatch('[^|]+') do parts[#parts+1]=part end
+    assert(parts[1]=='~WHERE' and #parts>=2,'Invalid geographic proposal')
+    local out={}
+    for _,k in ipairs(M.fields) do out[k]='' end
+    out.country=parts[2]
+    local first=3
+    if parts[2]=='United Kingdom' and
+        ({England=true,Scotland=true,Wales=true,['Northern Ireland']=true})[parts[3]] then
+        first=4
+        -- With no county or locality, the constituent country is useful.
+        if not parts[first] then out.state=parts[3] end
+    end
+    if parts[first] then out.state=parts[first] end
+    if parts[first+1] then out.city=parts[first+1] end
+    if parts[first+2] then out.location=table.concat(parts,' / ',first+2) end
+    -- A keyword path may omit finer levels. Keep existing values only if
+    -- all explicitly proposed higher levels match the native metadata.
+    local consistent=true
+    for _,k in ipairs(M.fields) do
+        local old=prior[k] or ''
+        if out[k]~='' then
+            if old~=out[k] then consistent=false end
+        elseif consistent then
+            out[k]=old
+        end
+    end
+    return out
+end
 function M.write(p,t)
     for _,k in ipairs(M.fields) do
         if t[k]~='' and (p:getFormattedMetadata(M.sdkKey(k)) or '')=='' then p:setRawMetadata(M.sdkKey(k),t[k]) end
