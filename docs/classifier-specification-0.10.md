@@ -44,6 +44,16 @@ For AssessmentRubric=pilot-2, assign integer 0–10 to Composition, Focus, Expos
 
 ## 8. Review and corrections
 
+### Actionable review proposals — all classification dimensions
+
+A review issue should present a decision, not delegate keyword research or data entry to the photographer. Whenever the reason identifies a credible proposed keyword, populate ProposedKeyword with its exact existing catalogue path, or a valid new path if absent. When explicitly recommending replacement of an existing direct assignment, populate IncorrectKeyword with its exact exported path. Do not merely name those terms in the prose reason. If the old classification remains valid alongside the new one, propose an addition instead of removal. For instance, a former post office may warrant a specific former-use classification; do not imply it is still operating or remove office building unless the evidence supports that replacement.
+
+Use this policy for subjects, species, attributes, photographic dimensions and context. For geographic issues, provide the proposed and incorrect paths where credible, and explain the corresponding native location changes; current review approval does not support geographic writes, so clearly identify that limitation. Never imply an unsupported action can be approved directly.
+
+Before returning results, audit each review issue: if Reason mentions an identifiable candidate or replacement but ProposedKeyword is blank, resolve the omission or document why no actionable proposal is possible. If an existing direct assignment is explicitly challenged and a replacement is proposed, verify IncorrectKeyword against assignments.csv. Prefer actionable suggestions at lower confidence over vague warnings; automatic assignment retains its high confidence threshold. Do not invent paths or claim new parent creation is supported by the current individual review dialogue: missing parent branches and unsupported dimensions require an explicit limitation. Preserve human decisions and do not silently rewrite historical review ledger records.
+
+
+
 ### Identification suggestions — asymmetric confidence thresholds
 
 Keep the automatic assignment threshold high. Apply a substantially lower threshold to human-review suggestions. Where the image supports a plausible leading identification, populate ProposedKeyword with the best candidate's exact existing catalogue path, even when confidence is low. If genuinely absent, propose an appropriate valid new path where the review mechanism supports it. Explain uncertainty and plausible alternatives in Reason. Never put a low-confidence candidate into automatic assignments. Retain any reliable broader classification.
