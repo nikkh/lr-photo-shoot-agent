@@ -1,5 +1,5 @@
 local M={}
-M.version='enrichment-2'
+M.version='enrichment-1'
 M.retiredBranches={'~PHOTOGRAPHY|~Purpose','~PHOTOGRAPHY|~Photographic Role','~ATTRIBUTE|~Emotion','~PHOTOGRAPHY|~Orientation','~PHOTOGRAPHY|~Type of Camera','~PHOTOGRAPHY|~Setting'}
 M.retiredLeaves={'~ATTRIBUTE|~Characteristic|beautiful','~ATTRIBUTE|~Characteristic|cute','~ATTRIBUTE|~Characteristic|ugly','~ATTRIBUTE|~Characteristic|short','~ATTRIBUTE|~Characteristic|tall','~ATTRIBUTE|~Characteristic|record shot','~PHOTOGRAPHY|~Genre|video'}
 M.characteristics={'abandoned','boarded-up','damaged','derelict','weathered','geometric','symmetrical','repetitive','textured','reflective','translucent','transparent','rusted','peeling','overgrown','former use','repurposed'}
