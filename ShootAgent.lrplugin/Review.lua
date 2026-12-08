@@ -108,6 +108,7 @@ local function cleanup(catalog,label)
     end
     -- Verified success is silent.
 end
+local suggestions=dofile(Paths.child(_PLUGIN.path,'ReviewSuggestions.lua'))
 local function individual(catalog,label)
     local selected=catalog:getTargetPhotos()
     assert(#selected==1,'Select exactly one photograph for individual review')
@@ -125,17 +126,20 @@ local function individual(catalog,label)
     local Views=import 'LrView'
     local Binding=import 'LrBinding'
     local Context=import 'LrFunctionContext'
-    local chosen,decision,textField,textOriginal,textReplacement
+    local chosen,decision,textField,textOriginal,textReplacement,manualProposal,manualIncorrect,geoValues
     Context.callWithContext('Choose review issue and action',function(context)
         local props=Binding.makePropertyTable(context)
         local f=Views.osFactory()
         props.key=items[1].value
         props.detail=''
+        props.proposal=''
+        props.incorrect=''
         -- All menu entries remain stable; invalid actions are rejected before any write.
         local actions={
             {title='Approve keyword proposal / replacement',value='Approved'},
             {title='Decline proposal / retain existing metadata',value='Declined'},
             {title='Mark this issue manually resolved',value='Resolved'},
+            {title='Apply edited keyword / location proposal',value='Edited'},
             {title='Replace title or caption with my wording',value='EditText'},
         }
         local function refresh()
@@ -144,9 +148,12 @@ local function individual(catalog,label)
             local canApprove=r.proposed~='' and (not r.key:match('^legacy%-') or
                 (r.category=='New keyword' and #lines(r.proposed)==1 and r.incorrect==''))
             if canApprove then canApprove=pcall(validateTarget,r.proposed) end
+            local suggestion=suggestions.suggest(catalog,p,r)
+            props.proposal=suggestion.proposed
+            props.incorrect=suggestion.incorrect
             props.detail=r.reason..'\n\nProposed keyword: '..(r.proposed~='' and r.proposed or '(none)')..
                 '\nIncorrect keyword: '..(r.incorrect~='' and r.incorrect or '(none)')
-            props.decision=canApprove and 'Approved' or 'Resolved'
+            props.decision=canApprove and 'Approved' or (props.proposal~='' and 'Edited' or 'Resolved')
         end
         props:addObserver('key',refresh)
         refresh()
@@ -157,12 +164,20 @@ local function individual(catalog,label)
                 f:static_text{title=p:getFormattedMetadata('fileName') or ''},
                 f:popup_menu{items=items,value=Views.bind('key'),width_in_chars=55},
                 f:static_text{title=Views.bind('detail'),width_in_chars=65,height_in_lines=10},
+                f:static_text{title='Proposed keyword path (editable):'},
+                f:edit_field{value=Views.bind('proposal'),width_in_chars=65},
+                f:static_text{title='Remove existing keyword path (optional):'},
+                f:edit_field{value=Views.bind('incorrect'),width_in_chars=65},
                 f:popup_menu{items=actions,value=Views.bind('decision'),width_in_chars=55},
                 f:static_text{title='Only the selected issue will be closed. Other issues remain open.'},
             },actionVerb='Continue',
         }
-        if result=='ok' then chosen=byKey[props.key]; decision=props.decision end
+        if result=='ok' then chosen=byKey[props.key]; decision=props.decision; manualProposal=props.proposal; manualIncorrect=props.incorrect end
     end)
+    if decision=='Edited' then
+        suggestions.apply(catalog,p,original,records,chosen,manualProposal,manualIncorrect,read,same,writeGate,label)
+        return
+    end
     if decision=='Approved' then
         assert(chosen.proposed~='' and (not chosen.key:match('^legacy%-') or
             (chosen.category=='New keyword' and #lines(chosen.proposed)==1 and chosen.incorrect=='')),
