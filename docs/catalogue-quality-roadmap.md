@@ -1,12 +1,13 @@
 # Continuous Catalogue Quality Management
 
-Production baseline 1.0.0; proposed future functionality, not implemented by the version bump.
+1.0.0 production baseline installed and smoke-tested by user; automated Lua validation passed.
 
-Native Lightroom first: use Smart Collections wherever rules express the condition. Prefer Smart Collections using existing metadata over new fields. Where recursive or cross-photo analysis cannot be expressed natively, investigate SDK change detection and use minimal derived metadata or explicit read-only audits. Script-maintained ordinary collections are a last resort. Do not change existing collection definitions automatically.
+## 1.1.0 — Integrated catalogue quality
 
-- 1.1.0: recursive direct parent assignment audit in ~WHAT; distinguish unresolved, potentially redundant and organisational parents. Species identification views, preferably Smart Collections. Avoid treating all parent assignments as errors.
-- 1.2.0: intent not assessed versus uncertain, likely photographic work using genre evidence, controlled bulk reconciliation preserving manual overrides; rating agreement, promotion, demotion and significant discrepancy via native nested rules.
-- 1.3.0: preview and confirm redundant parent cleanup, unused keyword definitions, legacy vocabulary and hierarchy audit; no automatic deletion or merging.
-- 1.4.0: geographic integrity, suspect repeated GPS, conflicts, missing native fields; never automatically modify GPS.
+Parent assignment audit, subject identification views, intent reconciliation, rating comparisons, controlled redundant parent cleanup and existing keyword maintenance utilities. Native Smart Collections first. See [release notes and acceptance plan](release-1.1.0.md).
 
-Alongside all releases: standalone results validator, regression fixtures, improved error diagnostics, assessment consistency and duplicate detection. Preserve the everyday per-shoot workflow and human decisions. Lightroom is authoritative. Release sequence is provisional.
+## 1.2.0 — Geographic quality and classification reliability
+
+Suspect GPS detection, geographic conflicts and missing native location fields; never automatically change GPS. Standalone results validator, actionable import diagnostics, regression fixtures, assessment consistency and duplicate processing detection.
+
+Use cohesive functional releases with consolidated acceptance rather than requiring the user to test micro-releases. Lightroom remains authoritative. Preserve human decisions and daily workflow.

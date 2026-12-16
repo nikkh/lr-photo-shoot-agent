@@ -1,0 +1,61 @@
+local M={}
+local Paths=import 'LrPathUtils'
+local policy=dofile(Paths.child(_PLUGIN.path,'QualityPolicy.lua'))
+function M.build(catalog)
+    local index,ids={},{}
+    local function walk(k,parent)
+        local name=k:getName()
+        local path=parent and parent..'|'..name or name
+        if not policy.eligible(path) or k:getAttributes().keywordType=='person' then return end
+        local item={path=path,keyword=k,id=tostring(k.localIdentifier),children=0}
+        assert(not index[path] and not ids[item.id],'Duplicate subject keyword identity')
+        index[path]=item; ids[item.id]=path
+        for _,child in ipairs(k:getChildren()) do
+            if walk(child,path) then item.children=item.children+1 end
+        end
+        return true
+    end
+    for _,k in ipairs(catalog:getKeywords()) do if k:getName()=='~WHAT' then walk(k,nil) end end
+    return index,ids
+end
+function M.direct(photo,ids)
+    local out={}
+    for _,k in ipairs(photo:getRawMetadata('keywords') or {}) do
+        local path=ids[tostring(k.localIdentifier)]
+        if path then out[path]=true end
+    end
+    return out
+end
+function M.allDirect(photo)
+    local out={}
+    local function pathOf(k)
+        local parent=k:getParent()
+        return parent and pathOf(parent)..'|'..k:getName() or k:getName()
+    end
+    for _,k in ipairs(photo:getRawMetadata('keywords') or {}) do out[pathOf(k)]=true end
+    return out
+end
+function M.compute(photo,index,ids)
+    return policy.parents(index,M.direct(photo,ids))
+end
+function M.write(photo,flags,details)
+    if (photo:getPropertyForPlugin(_PLUGIN,'qualityParentFlags') or '')~=flags then
+        photo:setPropertyForPlugin(_PLUGIN,'qualityParentFlags',flags)
+    end
+    if (photo:getPropertyForPlugin(_PLUGIN,'qualityParentDetails') or '')~=details then
+        photo:setPropertyForPlugin(_PLUGIN,'qualityParentDetails',details)
+    end
+end
+function M.refresh(catalog,photos)
+    local layout=dofile(Paths.child(_PLUGIN.path,'CollectionLayout.lua'))
+    layout.gate(catalog,'Refresh subject quality indicators',function()
+        local index,ids=M.build(catalog)
+        for _,photo in ipairs(photos) do
+            if photo:getRawMetadata('isVideo')~=true then
+                local flags,details=M.compute(photo,index,ids)
+                M.write(photo,flags,details)
+            end
+        end
+    end)
+end
+return M

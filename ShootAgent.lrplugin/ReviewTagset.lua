@@ -6,6 +6,8 @@ return {
   { 'com.nikkh.lr-photo-shoot-agent.photographicIntentSource' },
   { 'com.nikkh.lr-photo-shoot-agent.aiIntentEvidence', height_in_lines=3 },
   { 'com.nikkh.lr-photo-shoot-agent.aiEnrichmentVersion' },
+  { 'com.nikkh.lr-photo-shoot-agent.qualityParentFlags' },
+  { 'com.nikkh.lr-photo-shoot-agent.qualityParentDetails', height_in_lines=5 },
   'com.adobe.filename','com.adobe.title','com.adobe.caption',
   { 'com.nikkh.lr-photo-shoot-agent.reviewStatus' },
   { 'com.nikkh.lr-photo-shoot-agent.reviewCategories' },

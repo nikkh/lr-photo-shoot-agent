@@ -5,6 +5,10 @@ local Context=import 'LrFunctionContext'
 local Tasks=import 'LrTasks'
 local Paths=import 'LrPathUtils'
 local commands={
+    {title='Quality — Audit entire catalogue subject keywords',value='AuditCatalogueQuality.lua'},
+    {title='Quality — Refresh selected subject keywords',value='RefreshQualitySelection.lua'},
+    {title='Quality — Resolve selected intent from genre',value='ResolveIntentFromGenre.lua'},
+    {title='Quality — Review redundant parent assignments',value='ReviewParentAssignments.lua'},
     {title='Geography — Configure offline geographic database',value='ConfigureGeography.lua'},
     {title='Keywords — Preview unused keyword definitions',value='PreviewUnusedKeywords.lua'},
     {title='Keywords — Preview hierarchy restructuring',value='PreviewRestructure.lua'},

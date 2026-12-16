@@ -1,10 +1,10 @@
-# Lightroom Photo Shoot Agent — 1.0.0
+# Lightroom Photo Shoot Agent — 1.1.0
 
-Production baseline, 16 December 2026. Graduated from beta following the user's reported processing of approximately 8,000 photographs. Lightroom Classic is authoritative.
+Production baseline 1.0.0 accepted; integrated catalogue quality release 1.1.0. Graduated from beta following the user's reported processing of approximately 8,000 photographs. Lightroom Classic is authoritative.
 
 ## Install or upgrade
 
-Download the repository ZIP, extract it and use Lightroom Classic > File > Plug-in Manager > Add to select `ShootAgent.lrplugin`, or replace the existing plugin files and reload the plugin. Keep a catalogue backup and retain the previous plugin version until the upgrade smoke test passes. The plugin identifier is unchanged. No catalogue migration or reclassification is required by this version change. The SDK version tuple is 1.0.0.0 (build zero); the production release is 1.0.0.
+Download the repository ZIP, extract it and use Lightroom Classic > File > Plug-in Manager > Add to select `ShootAgent.lrplugin`, or replace the existing plugin files and reload the plugin. Keep a catalogue backup and retain the previous plugin version until the upgrade smoke test passes. The plugin identifier is unchanged. No photographic reclassification is required. Back up before the additive metadata-provider upgrade. The SDK version tuple is 1.1.0.0 (build zero). Two private subject quality fields are added; existing field IDs remain unchanged.
 
 ## Normal workflow
 
@@ -12,9 +12,13 @@ Prepare photographs in Lightroom, including manual People and GPS work. Select t
 
 Use the [production classifier specification](docs/classifier-specification-0.10.md) for the current capability-dependent batch and results contract. The filename is retained for compatibility with existing classifier references. The older batch and results documents are historical, not the current contract.
 
+## Catalogue quality
+
+See [1.1.0 setup and consolidated acceptance test](docs/release-1.1.0.md). Configure the native Smart Collections in Manage Collections, then run the full subject keyword audit in Administration. Refresh selected records following manual keyword edits. Existing metadata and collections are retained.
+
 ## Production safeguards
 
-The existing importer, metadata schema, assessment rubric, enrichment version, keyword policy, collection definitions and plugin identifier are unchanged from 0.10.0.71. Preserve native ratings, GPS, People metadata and manual intent overrides; preserve existing titles and captions except supported explicit corrections. Never publish private catalogue exports or previews to this public repository.
+The classification contract, assessment rubric, enrichment version, keyword policy and plugin identifier are unchanged. Subject quality indicators are refreshed after import. Preserve native ratings, GPS, People metadata and manual intent overrides; preserve existing titles and captions except supported explicit corrections. Never publish private catalogue exports or previews to this public repository.
 
 ## Release and maintenance
 

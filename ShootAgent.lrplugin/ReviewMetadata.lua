@@ -1,6 +1,8 @@
 return {
- schemaVersion=6,
+ schemaVersion=7,
  metadataFieldsForPhotos={
+  {id='qualityParentFlags',title='Subject Quality Flags',dataType='string',searchable=true,readOnly=true},
+  {id='qualityParentDetails',title='Direct Parent Assignments',dataType='string',searchable=false,readOnly=true},
   {id='photographicIntent',title='Photographic Intent',dataType='string',searchable=true,browsable=true,readOnly=true},
   {id='photographicIntentSource',title='Intent Source',dataType='string',searchable=true,readOnly=true},
   {id='aiIntent',title='AI Intent',dataType='string',searchable=true,readOnly=true},
