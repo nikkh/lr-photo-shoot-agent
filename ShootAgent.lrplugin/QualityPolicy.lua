@@ -31,14 +31,17 @@ function M.completeness(path,overrides)
     local override=overrides and overrides[key]
     if override=='sufficient' or override=='broad' then return override end
     if sufficient[key] then return 'sufficient' end
-    return 'broad'
+    -- Positive refinement policy: only explicitly broad biological terms are candidates.
+    local broad={bird=true,birds=true,mammal=true,mammals=true,insect=true,insects=true,plant=true,plants=true,flower=true,flowers=true,tree=true,trees=true,fungus=true,fungi=true,deer=true,bat=true,bats=true,duck=true,ducks=true,gull=true,gulls=true,butterfly=true,moth=true,bee=true,beetle=true,dragonfly=true,spider=true,grass=true,fern=true,mushroom=true}
+    if M.identification(path)~='other' and broad[leaf:lower()] then return 'broad' end
+    return 'sufficient'
 end
-function M.parents(index,direct,overrides)
+function M.parents(index,direct,overrides,intent)
     local flags={audited=true}
     local rows={}
     for path in pairs(direct) do
         local item=index[path]
-        if item and M.eligible(path) and item.children>0 then
+        if item and M.eligible(path) and (item.children>0 or (M.completeness(path,overrides)=='broad' and M.identification(path)~='other')) then
             local descendants={}
             for child in pairs(direct) do
                 if index[child] and M.descendant(path,child) then descendants[#descendants+1]=child end
@@ -51,8 +54,8 @@ function M.parents(index,direct,overrides)
             if organisational then kind='organisational'; flags.organisationparent=true
             elseif #descendants>0 then kind='potentially redundant'; flags.redundantparent=true
             elseif completeness=='sufficient' then kind='sufficient identification'
-            else kind='unresolved'; flags.unresolvedparent=true; flags['identify'..M.identification(path)]=true end
-            flags.directparent=true
+            else kind='unresolved'; flags.unresolvedparent=true; if intent~='Personal snapshot' then flags['identify'..M.identification(path)]=true end end
+            if item.children>0 then flags.directparent=true end
             rows[#rows+1]={path=path,kind=kind,descendants=descendants,removable=not organisational and #descendants>0}
         end
     end

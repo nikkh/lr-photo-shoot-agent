@@ -21,7 +21,11 @@ function M.run(all)
                 local catalog=App.activeCatalog()
                 local photos=all and catalog:getAllPhotos() or catalog:getTargetPhotos()
                 assert(#photos>0,'No photographs')
-                if Dialogs.confirm('Audit subject keyword assignments?',#photos..' catalogue records. Only private derived quality indicators will be written. No keywords or other photographic metadata changed.','Audit','Cancel')~='ok' then return end
+                if all and Dialogs.confirm('Audit subject keyword assignments?',#photos..' catalogue records. Only private derived quality indicators will be written. No keywords or other photographic metadata changed.','Audit','Cancel')~='ok' then return end
+                if not all then
+                    q.refresh(catalog,photos)
+                    return
+                end
                 local dest=Dialogs.runOpenPanel{title='Choose private quality audit report destination',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false}
                 if not dest then return end
                 local path=Paths.child(dest[1],'SubjectQuality-'..UUID.generateUUID()..'.csv')

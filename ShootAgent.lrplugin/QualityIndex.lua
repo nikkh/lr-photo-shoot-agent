@@ -43,7 +43,7 @@ function M.overrides(catalog)
     return saved
 end
 function M.compute(photo,index,ids,overrides)
-    return policy.parents(index,M.direct(photo,ids),overrides)
+    return policy.parents(index,M.direct(photo,ids),overrides,photo:getPropertyForPlugin(_PLUGIN,'photographicIntent') or '')
 end
 function M.write(photo,flags,details)
     if (photo:getPropertyForPlugin(_PLUGIN,'qualityParentFlags') or '')~=flags then

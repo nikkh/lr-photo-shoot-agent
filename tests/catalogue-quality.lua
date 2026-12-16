@@ -79,5 +79,15 @@ flags=p.parents(idx,{[deer]=true},{[deer:lower()]='sufficient'})
 assert(not has(flags,'unresolvedparent') and has(flags,'directparent'))
 flags=p.parents(idx,{[dog]=true},{[dog:lower()]='broad'})
 assert(has(flags,'identifymammal'))
-assert(p.completeness('~WHAT|~Objects|dog')=='broad')
+assert(p.completeness('~WHAT|~Objects|dog')=='sufficient')
 print('Semantic identification completeness tests passed')
+
+local glass='~WHAT|~Objects|glassware'
+local idx2={[glass]={children=1},[root]={children=0}}
+local ff=p.parents(idx2,{[glass]=true})
+assert(has(ff,'directparent') and not has(ff,'unresolvedparent'))
+ff=p.parents(idx2,{[root]=true},nil,'Photographic work')
+assert(has(ff,'identifybird') and not has(ff,'directparent'))
+ff=p.parents(idx2,{[root]=true},nil,'Personal snapshot')
+assert(not has(ff,'identifybird'))
+print('Positive refinement policy passed')
