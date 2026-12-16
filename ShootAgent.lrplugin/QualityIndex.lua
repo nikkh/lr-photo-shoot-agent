@@ -35,8 +35,15 @@ function M.allDirect(photo)
     for _,k in ipairs(photo:getRawMetadata('keywords') or {}) do out[pathOf(k)]=true end
     return out
 end
-function M.compute(photo,index,ids)
-    return policy.parents(index,M.direct(photo,ids))
+function M.overrides(catalog)
+    local prefs=import 'LrPrefs'.prefsForPlugin()
+    local all=prefs.subjectCompletenessOverrides or {}
+    local key=catalog:getPath()
+    local saved=all[key] or {}
+    return saved
+end
+function M.compute(photo,index,ids,overrides)
+    return policy.parents(index,M.direct(photo,ids),overrides)
 end
 function M.write(photo,flags,details)
     if (photo:getPropertyForPlugin(_PLUGIN,'qualityParentFlags') or '')~=flags then
@@ -50,9 +57,10 @@ function M.refresh(catalog,photos)
     local layout=dofile(Paths.child(_PLUGIN.path,'CollectionLayout.lua'))
     layout.gate(catalog,'Refresh subject quality indicators',function()
         local index,ids=M.build(catalog)
+        local overrides=M.overrides(catalog)
         for _,photo in ipairs(photos) do
             if photo:getRawMetadata('isVideo')~=true then
-                local flags,details=M.compute(photo,index,ids)
+                local flags,details=M.compute(photo,index,ids,overrides)
                 M.write(photo,flags,details)
             end
         end

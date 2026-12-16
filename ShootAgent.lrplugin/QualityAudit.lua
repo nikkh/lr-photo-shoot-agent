@@ -39,7 +39,7 @@ function M.run(all)
                         for i=first,math.min(first+199,#photos) do
                             local p=photos[i]
                             if p:getRawMetadata('isVideo')~=true then
-                                local flags,details,rows=q.compute(p,index,ids)
+                                local flags,details,rows=q.compute(p,index,ids,q.overrides(catalog))
                                 q.write(p,flags,details)
                                 if #rows>0 then flagged=flagged+1 end
                                 for _,r in ipairs(rows) do reports[#reports+1]={p.localIdentifier,r.path,r.kind,table.concat(r.descendants,'; ')} end

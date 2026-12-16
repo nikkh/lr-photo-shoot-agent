@@ -56,3 +56,28 @@ for _,d in ipairs(rules.ratings) do
     end end
 end
 print('Workflow eligibility tests passed')
+
+local mammal='~WHAT|~Living Things|~Animals|mammal'
+local dog=mammal..'|dog'
+local puppy=dog..'|puppy'
+local deer=mammal..'|deer'
+local red=deer..'|Red Deer'
+local idx={[mammal]={children=2},[dog]={children=1},[puppy]={children=0},[deer]={children=1},[red]={children=0}}
+local function has(flags,token) return (' '..flags..' '):find(' '..token..' ',1,true)~=nil end
+local flags,details,rows=p.parents(idx,{[dog]=true})
+assert(has(flags,'directparent') and not has(flags,'unresolvedparent') and not has(flags,'identifymammal'))
+assert(rows[1].kind=='sufficient identification')
+flags=p.parents(idx,{[mammal]=true})
+assert(has(flags,'identifymammal'))
+flags=p.parents(idx,{[mammal]=true,[dog]=true})
+assert(has(flags,'redundantparent') and not has(flags,'identifymammal'))
+flags=p.parents(idx,{[dog]=true,[puppy]=true})
+assert(has(flags,'redundantparent') and not has(flags,'identifymammal'))
+flags=p.parents(idx,{[dog]=true,[deer]=true})
+assert(has(flags,'identifymammal'))
+flags=p.parents(idx,{[deer]=true},{[deer:lower()]='sufficient'})
+assert(not has(flags,'unresolvedparent') and has(flags,'directparent'))
+flags=p.parents(idx,{[dog]=true},{[dog:lower()]='broad'})
+assert(has(flags,'identifymammal'))
+assert(p.completeness('~WHAT|~Objects|dog')=='broad')
+print('Semantic identification completeness tests passed')
