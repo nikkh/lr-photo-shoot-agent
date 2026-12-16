@@ -318,6 +318,7 @@ local function individual(catalog,label)
     local marker=assert(io.open(auditPath..'.applied','wb'))
     assert(marker:write('Verified individual decision\n')); assert(marker:close())
     recovery.finish(journal)
+    dofile(Paths.child(_PLUGIN.path,'QualityIndex.lua')).refresh(catalog,{p})
     -- Verified success is silent; audit and queue remain available.
 end
 function M.run(mode)
@@ -512,6 +513,7 @@ function M.run(mode)
                 assert(marker:write('Verified shared decision\n')); assert(marker:close())
             end
             if journal then recovery.finish(journal) end
+            dofile(Paths.child(_PLUGIN.path,'QualityIndex.lua')).refresh(catalog,selected)
             -- Verified success is silent.
         end)
         if not ok then Dialogs.message(label..' — review operation failed',tostring(err),'critical') end

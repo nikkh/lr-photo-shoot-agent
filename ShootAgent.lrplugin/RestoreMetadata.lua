@@ -21,7 +21,7 @@ Tasks.startAsyncTask(function()
         local plan,skipped={},0
         for _,e in ipairs(records) do
             local p=photos[e.before.id]
-            if p and journal.same(journal.capture(p,not e.after.schema),e.after) then
+            if p and journal.same(journal.capture(p,not e.after.schema,e.after.schema),e.after) then
                 local valid,changes=Tasks.pcall(function() return journal.plan(e,index) end)
                 if valid then
                     if #changes.add+#changes.remove>0 or next(changes.text) or next(changes.review) then
@@ -41,7 +41,7 @@ Tasks.startAsyncTask(function()
             journal.verifyBefore(undo)
             local live=journal.keywordIndex(catalog)
             for _,e in ipairs(plan) do
-                assert(journal.same(journal.capture(e.photo,not e.entry.after.schema),e.entry.after),'Metadata changed after confirmation')
+                assert(journal.same(journal.capture(e.photo,not e.entry.after.schema,e.entry.after.schema),e.entry.after),'Metadata changed after confirmation')
                 e.changes=journal.plan(e.entry,live)
             end
             for _,e in ipairs(plan) do journal.apply(e.photo,e.changes) end
@@ -55,9 +55,10 @@ Tasks.startAsyncTask(function()
             for k,v in pairs(e.entry.before) do if k:match('^keyword:') then expected[k]=v end end
             for k,v in pairs(e.changes.text) do expected[k]=v end
             for k,v in pairs(e.changes.review) do expected[k]=v end
-            assert(journal.same(journal.capture(e.photo,not e.entry.after.schema),expected),'Restore verification failed; inspect journal before retrying')
+            assert(journal.same(journal.capture(e.photo,not e.entry.after.schema,e.entry.after.schema),expected),'Restore verification failed; inspect journal before retrying')
         end
         journal.finish(undo)
+        dofile(Paths.child(_PLUGIN.path,'QualityIndex.lua')).refresh(catalog,targets)
         local marker=assert(io.open(path..'.restored','wb'))
         assert(marker:write(undo.path..'\n')); assert(marker:close())
         if skipped>0 then Dialogs.message('Restore completed with exclusions',summary..'\nExcluded photographs were not modified. This journal has been consumed; inspect excluded photographs manually.','warning') end

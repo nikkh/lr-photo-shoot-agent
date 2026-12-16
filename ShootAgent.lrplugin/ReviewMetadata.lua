@@ -1,6 +1,9 @@
 return {
- schemaVersion=7,
+ schemaVersion=8,
  metadataFieldsForPhotos={
+  {id='imageColour',title='Predominant Image Colour',dataType='string',searchable=true,browsable=true,readOnly=true},
+  {id='backgroundColour',title='Predominant Background Colour',dataType='string',searchable=true,browsable=true,readOnly=true},
+  {id='secondaryColour',title='Secondary Image Colour',dataType='string',searchable=true,browsable=true,readOnly=true},
   {id='qualityParentFlags',title='Subject Quality Flags',dataType='string',searchable=true,readOnly=true},
   {id='qualityParentDetails',title='Direct Parent Assignments',dataType='string',searchable=false,readOnly=true},
   {id='photographicIntent',title='Photographic Intent',dataType='string',searchable=true,browsable=true,readOnly=true},

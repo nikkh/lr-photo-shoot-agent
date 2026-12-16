@@ -43,13 +43,13 @@ function M.run(catalog,dir,resultDir,batch,plan,status,detail,context)
             names[#names+1]=dest
         end
     end
-    for _,n in ipairs({'manifest.csv','metadata.csv','keywords.csv','assignments.csv','review-context.csv','classification-state.csv','assessment-state.csv','review-state.csv','intent-state.csv','location-state.csv','geo-candidates.csv'}) do copy(dir,n,'before-'..n) end
-    for _,n in ipairs({'results.csv','result-keywords.csv','result-removals.csv','result-assessments.csv','result-text-corrections.csv','result-review-issues.csv','result-review-resolutions.csv','result-auto-attributes.csv','result-dynamic-keywords.csv','result-intent.csv','result-locations.csv'}) do copy(resultDir,n,'requested-'..n) end
+    for _,n in ipairs({'manifest.csv','metadata.csv','keywords.csv','assignments.csv','review-context.csv','classification-state.csv','assessment-state.csv','review-state.csv','intent-state.csv','location-state.csv','colour-state.csv','geo-candidates.csv'}) do copy(dir,n,'before-'..n) end
+    for _,n in ipairs({'results.csv','result-keywords.csv','result-removals.csv','result-assessments.csv','result-text-corrections.csv','result-review-issues.csv','result-review-resolutions.csv','result-auto-attributes.csv','result-dynamic-keywords.csv','result-intent.csv','result-locations.csv','result-colours.csv'}) do copy(resultDir,n,'requested-'..n) end
     local v=dofile(Paths.child(_PLUGIN.path,'Info.lua')).VERSION
     local version=string.format('%d.%d.%d.%d',v.major,v.minor,v.revision,v.build)
     local manifest=open('verification-manifest.csv',{'Key','Value'})
     for _,r in ipairs({{'SchemaVersion','1'},{'BatchID',batch},{'PluginVersion',version},{'Outcome',status},{'Detail',str(detail)},{'ReadbackTime',os.date('!%Y-%m-%dT%H:%M:%SZ')},{'PhotoCount',#plan}}) do row(manifest,r) end
-    local fields={'reviewStatus','reviewCategories','reviewReasons','proposedKeywords','reviewIssueLedger','classifiedBatch','batchHistory','aiEnrichmentVersion','photographicIntent','photographicIntentSource','aiIntent','aiIntentEvidence','intentOverride'}
+    local fields={'reviewStatus','reviewCategories','reviewReasons','proposedKeywords','reviewIssueLedger','classifiedBatch','batchHistory','aiEnrichmentVersion','photographicIntent','photographicIntentSource','aiIntent','aiIntentEvidence','intentOverride','imageColour','backgroundColour','secondaryColour'}
     local header={'PhotoID','PhotoUUID','Title','Caption','Rating','Pick','ColourLabel','Latitude','Longitude','Country','State','City','Sublocation'}
     for _,k in ipairs(fields) do header[#header+1]=k end
     for _,k in ipairs(assessment.fields) do header[#header+1]=k end

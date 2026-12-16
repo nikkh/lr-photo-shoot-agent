@@ -6,6 +6,7 @@ local fields={'reviewStatus','reviewCategories','reviewReasons','proposedKeyword
 local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
 local location=dofile(Paths.child(_PLUGIN.path,'Location.lua'))
 local extra={'aiEnrichmentVersion'}
+local colour=dofile(Paths.child(_PLUGIN.path,'Colour.lua'))
 for _,k in ipairs(intent.fields) do extra[#extra+1]=k end
 local assessment=dofile(Paths.child(_PLUGIN.path,'Assessment.lua'))
 local function enc(s)
@@ -24,14 +25,15 @@ local function allowed(k,path,legacy)
     end
     return not path:match('^~WHAT|~Occasion|') and not path:match('^~WHAT|~Occasion$')
 end
-function M.capture(p,legacy)
+function M.capture(p,legacy,version)
     local r={id=tostring(p.localIdentifier),uuid=p:getRawMetadata('uuid'),
         title=p:getFormattedMetadata('title') or '',caption=p:getFormattedMetadata('caption') or '',
         rating=tostring(p:getRawMetadata('rating') or 0),batch=p:getPropertyForPlugin(_PLUGIN,'classifiedBatch') or '',
         history=p:getPropertyForPlugin(_PLUGIN,'batchHistory') or ''}
     assert(r.uuid and r.uuid~='','Missing photo UUID')
     if not legacy then
-        r.schema='2'
+        r.schema=version or '3'
+        if r.schema=='3' then for _,k in ipairs(colour.fields) do r[k]=p:getPropertyForPlugin(_PLUGIN,k) or '' end end
         for _,k in ipairs(extra) do r[k]=p:getPropertyForPlugin(_PLUGIN,k) or '' end
         for _,k in ipairs(location.fields) do r[k]=p:getFormattedMetadata(location.sdkKey(k)) or '' end
     end
@@ -64,7 +66,8 @@ local function unpackRow(s)
     assert(r.id and r.uuid and r.title and r.caption and r.rating and r.batch and r.history,'Incomplete snapshot')
     for _,field in ipairs(fields) do assert(r[field]~=nil,'Incomplete review snapshot') end
     if r.schema then
-        assert(r.schema=='2','Unsupported snapshot schema')
+        assert(r.schema=='2' or r.schema=='3','Unsupported snapshot schema')
+        if r.schema=='3' then for _,k in ipairs(colour.fields) do assert(r[k]~=nil,'Missing recovery colour field') end end
         for _,k in ipairs(extra) do assert(r[k]~=nil,'Missing recovery field: '..k) end
         for _,k in ipairs(location.fields) do assert(r[k]~=nil,'Missing location field: '..k) end
     end
@@ -157,8 +160,9 @@ function M.plan(e,index)
     for _,field in ipairs(fields) do
         if e.before[field]~=e.after[field] then changes.review[field]=e.before[field] end
     end
-    if e.before.schema=='2' then
-        assert(e.after.schema=='2','Recovery schema mismatch')
+    if e.before.schema=='2' or e.before.schema=='3' then
+        assert(e.after.schema==e.before.schema,'Recovery schema mismatch')
+        if e.before.schema=='3' then for _,k in ipairs(colour.fields) do if e.before[k]~=e.after[k] then changes.review[k]=e.before[k] end end end
         for _,k in ipairs(extra) do
             if e.before[k]~=e.after[k] then changes.review[k]=e.before[k] end
         end

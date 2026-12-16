@@ -10,6 +10,7 @@ local M={}
 local state=dofile(Paths.child(_PLUGIN.path,'ClassificationState.lua'))
 local assessment=dofile(Paths.child(_PLUGIN.path,'Assessment.lua'))
 local issues=dofile(Paths.child(_PLUGIN.path,'ReviewIssues.lua'))
+local colour=dofile(Paths.child(_PLUGIN.path,'Colour.lua'))
 local function csv(path,header)
     local f=assert(io.open(path,'rb'))
     local s=f:read('*a'); f:close()
@@ -92,6 +93,19 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
         assignments[r.PhotoID][r.KeywordPath]=true
     end
     local results=set(csv(Paths.child(resultDir,'results.csv'),'SchemaVersion,BatchID,PhotoID,PhotoUUID,Title,Caption,Rating,ReviewCategories,ReviewReasons,ProposedKeywords'),'PhotoID')
+    local colourSnapshots,colourResults
+    local colourFile=Paths.child(resultDir,'result-colours.csv')
+    if manifest.ColourSchema then
+        assert(manifest.ColourSchema.Value=='1' and Files.exists(colourFile)=='file','Colour results required')
+        colourSnapshots=set(csv(Paths.child(dir,'colour-state.csv'),'PhotoID,'..table.concat(colour.fields,',')),'PhotoID')
+        colourResults=set(csv(colourFile,colour.header),'PhotoID')
+        for id,r in pairs(colourResults) do
+            local o=assert(original[id],'Unknown colour photo')
+            assert(results[id] and o.Status=='EXPORTED' and r.PhotoUUID==o.PhotoUUID and r.BatchID==batch,'Colour identity mismatch: '..id)
+            colour.parse(r)
+        end
+        for id in pairs(results) do assert(colourResults[id],'Missing colour result: '..id) end
+    else assert(not Files.exists(colourFile),'Fresh colour export required') end
     local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
     local intentSnapshots,intentResults
     local intentFile=Paths.child(resultDir,'result-intent.csv')
@@ -344,6 +358,12 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
         end
         assert((r.ReviewCategories=='')==(r.ReviewReasons==''),'Review categories/reasons mismatch')
         assert(r.ProposedKeywords=='' or r.ReviewReasons~='','Proposed keywords require review')
+        local oldColour,newColour
+        if colourSnapshots then
+            oldColour=colour.read(p)
+            assert(colourSnapshots[id] and colour.same(oldColour,colourSnapshots[id]),'Colour metadata changed since export: '..id)
+            newColour=colour.parse(colourResults[id])
+        end
         local oldIntent,newIntent
         if intentSnapshots then
             oldIntent=intent.read(p)
@@ -474,7 +494,7 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
             assert(#reviewSummary[field]<512,'Searchable review field exceeds 511 bytes: '..id..' / '..field)
         end
         local oldLabel,pick,eligible=workflow(p)
-        plan[#plan+1]={photo=p,result=r,oldLocation=oldLocation,newLocation=newLocation,locationPath=locationPath,oldIntent=oldIntent,newIntent=newIntent,keys=keys,autoPaths=autoPaths,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
+        plan[#plan+1]={photo=p,result=r,oldLocation=oldLocation,newLocation=newLocation,locationPath=locationPath,oldIntent=oldIntent,newIntent=newIntent,oldColour=oldColour,newColour=newColour,keys=keys,autoPaths=autoPaths,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
@@ -677,6 +697,8 @@ function M.run(apply)
                     local location=dofile(Paths.child(_PLUGIN.path,'Location.lua'))
                     assert((e.newLocation==nil)==(plan[i].newLocation==nil) and e.locationPath==plan[i].locationPath,'Location plan changed')
                     if e.newLocation then assert(location.same(e.oldLocation,plan[i].oldLocation) and location.same(e.newLocation,plan[i].newLocation),'Location plan changed') end
+                    assert((e.newColour==nil)==(plan[i].newColour==nil),'Colour plan changed')
+                    if e.newColour then assert(colour.same(e.oldColour,plan[i].oldColour) and colour.same(e.newColour,plan[i].newColour),'Colour plan changed') end
                     assert((e.newIntent==nil)==(plan[i].newIntent==nil),'Intent plan changed')
                     if e.newIntent then assert(intent.same(e.oldIntent,plan[i].oldIntent) and intent.same(e.newIntent,plan[i].newIntent),'Intent plan changed') end
                     assert(state.same(e.saved,plan[i].saved),'Classification state changed after confirmation')
@@ -721,6 +743,7 @@ function M.run(apply)
                     for _,c in ipairs(e.corrections) do p:removeKeyword(c.old) end
                     if e.newLocation then dofile(Paths.child(_PLUGIN.path,'Location.lua')).write(p,e.newLocation) end
                     if e.newIntent then dofile(Paths.child(_PLUGIN.path,'Intent.lua')).write(p,e.newIntent) end
+                    if e.newColour then colour.write(p,e.newColour) end
                     issues.write(p,e.reviewRecords)
                     p:setPropertyForPlugin(_PLUGIN,'batchHistory',state.append(e.saved,batch))
                     p:setPropertyForPlugin(_PLUGIN,'classifiedBatch',batch)
@@ -764,6 +787,7 @@ function M.run(apply)
                         assert(location.same(location.read(e.photo),e.newLocation),'Location verification failed')
                     end
                     if e.newIntent then assert(intent.same(intent.read(e.photo),e.newIntent),'Intent verification failed') end
+                    if e.newColour then assert(colour.same(colour.read(e.photo),e.newColour),'Colour verification failed') end
                     assert(issues.read(e.photo)==issues.pack(e.reviewRecords),'Review ledger verification failed')
                     if #e.resolutions>0 then
                         local present={}

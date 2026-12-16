@@ -110,6 +110,7 @@ Tasks.startAsyncTask(function()
             row(manifest,{'IntentSchema','1'})
             row(manifest,{'ViewpointSchema','1'})
             row(manifest,{'LocationSchema','1'})
+            row(manifest,{'ColourSchema','1'})
             row(manifest,{'RequiredResultSchema','2'})
             row(manifest,{'ReviewIssueSchema','1'})
             row(manifest,{'ReviewResolutionSchema','1'})
@@ -151,6 +152,9 @@ Tasks.startAsyncTask(function()
             -- Local snapshot only: never include historical review comments in upload ZIP.
             local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
             local location=dofile(Paths.child(_PLUGIN.path,'Location.lua'))
+            local colour=dofile(Paths.child(_PLUGIN.path,'Colour.lua'))
+            local colourFile=open('colour-state.csv')
+            row(colourFile,{'PhotoID','imageColour','backgroundColour','secondaryColour'})
             local locationFile=open('location-state.csv')
             row(locationFile,{'PhotoID','country','state','city','location'})
             local intentFile=open('intent-state.csv')
@@ -279,6 +283,8 @@ Tasks.startAsyncTask(function()
                     str(fmt('cameraModel')),str(fmt('lens')),str(fmt('focalLength')),str(fmt('aperture')),
                     str(fmt('shutterSpeed')),str(fmt('isoSpeedRating')),str(raw('fileFormat')),str(raw('rating')),
                     str(fmt('title')),str(fmt('caption')),lat,lon,relative,status})
+                local priorColour=colour.read(p)
+                row(colourFile,{id,priorColour.imageColour,priorColour.backgroundColour,priorColour.secondaryColour})
                 local priorLocation=location.read(p)
                 local locationRow={id}
                 for _,k in ipairs(location.fields) do locationRow[#locationRow+1]=priorLocation[k] end
@@ -347,7 +353,7 @@ Tasks.startAsyncTask(function()
             row(manifest,{'MetadataExtractionSeconds',string.format('%.2f',Date.currentTime()-metadataStart)})
             row(manifest,{'MeanRenditionWaitSeconds',string.format('%.2f',renderCount>0 and waitTotal/renderCount or 0)})
             row(manifest,{'MaxRenditionWaitSeconds',string.format('%.2f',waitMax)})
-            for _,f in ipairs({manifest,metadata,assignments,keywords,errors,stateFile,assessmentFile,reviewSnapshot,reviewContext,intentFile,locationFile}) do assert(f:flush()) end
+            for _,f in ipairs({manifest,metadata,assignments,keywords,errors,stateFile,assessmentFile,reviewSnapshot,reviewContext,intentFile,locationFile,colourFile}) do assert(f:flush()) end
             -- Delete only the dedicated render scratch directory; never a source path.
             assert(Files.delete(scratch),'Cannot remove temporary render directory; batch incomplete')
             local marker=assert(io.open(Paths.child(dir,'COMPLETE.txt'),'wb'))
@@ -360,7 +366,7 @@ Tasks.startAsyncTask(function()
             local archive=Paths.child(dir,Paths.leafName(dir)..'.zip')
             local partial=Paths.child(dir,'upload-partial.zip')
             assert(not Files.exists(archive) and not Files.exists(partial),'Archive already exists')
-            local command='cd '..quote(dir)..' && /usr/bin/zip -q -r '..quote(partial)..' manifest.csv metadata.csv keywords.csv assignments.csv errors.csv review-context.csv intent-state.csv location-state.csv geo-candidates.csv COMPLETE.txt previews'
+            local command='cd '..quote(dir)..' && /usr/bin/zip -q -r '..quote(partial)..' manifest.csv metadata.csv keywords.csv assignments.csv errors.csv review-context.csv intent-state.csv location-state.csv colour-state.csv geo-candidates.csv COMPLETE.txt previews'
             assert(Tasks.execute(command)==0,'ZIP creation failed; original batch folder retained: '..dir)
             local zipSeconds=Date.currentTime()-zipStart
             progress:setPortionComplete(98,100)
