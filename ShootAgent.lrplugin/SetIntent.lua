@@ -28,6 +28,7 @@ Tasks.startAsyncTask(function()
                     intent.write(p,intent.effective(t))
                 end
             end)
+            dofile(Paths.child(_PLUGIN.path,'QualityIndex.lua')).refresh(catalog,photos)
             Dialogs.message('Photographic Intent',#photos..' photographs updated.','info')
         end)
     end)

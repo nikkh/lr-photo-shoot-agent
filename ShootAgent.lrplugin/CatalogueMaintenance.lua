@@ -101,6 +101,7 @@ Tasks.startAsyncTask(function()
                     end
                     recovery.finish(journal)
                 end
+                local gpsCount=dofile(Paths.child(_PLUGIN.path,'AssignApproximateGPS.lua')).run(catalog,ready)
                 progress=Progress{title='Refresh completed photograph quality',functionContext=context}
                 progress:setCancelable(true)
                 local count=0
@@ -112,7 +113,7 @@ Tasks.startAsyncTask(function()
                     progress:setPortionComplete(count,#ready); Tasks.yield()
                 end
                 progress:done()
-                Dialogs.message('Catalogue maintenance',count..' of '..#ready..' quality indicators refreshed.'..(apply and ' Approved corrections applied and journalled.' or ' No photographic metadata corrections applied.')..(#custom>0 and '\nCustom collections retained: '..table.concat(custom,', ') or ''),'info')
+                Dialogs.message('Catalogue maintenance',count..' of '..#ready..' quality indicators refreshed. '..gpsCount..' approximate GPS positions assigned.'..(apply and ' Approved corrections applied and journalled.' or ' No photographic metadata corrections applied.')..(#custom>0 and '\nCustom collections retained: '..table.concat(custom,', ') or ''),'info')
             end)
         end)
     end)

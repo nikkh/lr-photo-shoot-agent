@@ -58,10 +58,13 @@ function M.refresh(catalog,photos)
     layout.gate(catalog,'Refresh subject quality indicators',function()
         local index,ids=M.build(catalog)
         local overrides=M.overrides(catalog)
+        local geo=dofile(Paths.child(_PLUGIN.path,'GeoQuality.lua'))
+        local refs=geo.references(catalog)
         for _,photo in ipairs(photos) do
             if photo:getRawMetadata('isVideo')~=true then
                 local flags,details=M.compute(photo,index,ids,overrides)
                 M.write(photo,flags,details)
+                geo.refresh(photo,refs)
             end
         end
     end)

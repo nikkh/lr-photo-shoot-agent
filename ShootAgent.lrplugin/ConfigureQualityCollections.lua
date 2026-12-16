@@ -4,7 +4,8 @@ local Dialogs=import 'LrDialogs'
 local Paths=import 'LrPathUtils'
 local layout=dofile(Paths.child(_PLUGIN.path,'CollectionLayout.lua'))
 local old=dofile(Paths.child(_PLUGIN.path,'QualityRules.lua'))
-local desired=dofile(Paths.child(_PLUGIN.path,'QualityCollectionsV12.lua'))
+local v12=dofile(Paths.child(_PLUGIN.path,'QualityCollectionsV12.lua'))
+local desired=dofile(Paths.child(_PLUGIN.path,'QualityCollectionsV13.lua')).build(v12)
 local same=dofile(Paths.child(_PLUGIN.path,'IntentCollectionRules.lua')).same
 local M={}
 local function defsMap(defs)
@@ -13,8 +14,8 @@ local function defsMap(defs)
     return out
 end
 local groups={
-    {name='Health',desired=desired.health,old={old.health,old.legacyHealth,desired.oldHealth}},
-    {name='AI Ratings',desired=desired.ratings,old={old.ratings,old.legacyRatings,desired.oldRatings}}
+    {name='Health',desired=desired.health,old={old.health,old.legacyHealth,v12.oldHealth,v12.health}},
+    {name='AI Ratings',desired=desired.ratings,old={old.ratings,old.legacyRatings,v12.oldRatings,v12.ratings}}
 }
 local function inspect(catalog)
     local actions,conflicts={},{}
@@ -48,8 +49,9 @@ local function inspect(catalog)
         if parent then
             for _,c in ipairs(parent:getChildCollections()) do
                 local name=c:getName()
-                if fingerprints[name] and not want[name] then
-                    if known(c,name) and type(c.delete)=='function' then
+                local retire=(group.name=='AI Ratings' and name:match('^AI Rating [—%-]+ Differs from Native')) or (group.name=='Health' and name=='Missing GPS')
+                if (fingerprints[name] or retire) and not want[name] then
+                    if (known(c,name) or (retire and c:isSmartCollection())) and type(c.delete)=='function' then
                         actions[#actions+1]={group=group.name,name=name,op='delete',c=c,id=c.localIdentifier,old=c:getSearchDescription()}
                     else conflicts[#conflicts+1]=group.name..' / '..name end
                 end
@@ -64,7 +66,7 @@ function M.configure(catalog)
     if #actions==0 then return true,conflicts end
     local lines={}
     for _,a in ipairs(actions) do lines[#lines+1]=a.op..': '..a.group..' / '..a.name end
-    local msg=table.concat(lines,'\n')..'\nOnly recognised standard Smart Collections are removed. No photographs or personal collections are deleted.'
+    local msg=table.concat(lines,'\n')..'\nOnly recognised standard Smart Collections and the explicitly retired legacy Missing GPS / AI Rating Differs from Native views inside managed groups are removed. No photographs or personal collections are deleted.'
     if #conflicts>0 then msg=msg..'\nCustom rules retained: '..table.concat(conflicts,', ') end
     if Dialogs.confirm('Upgrade catalogue quality collections?',msg,'Apply upgrade','Cancel')~='ok' then return false,conflicts end
     layout.gate(catalog,'Upgrade catalogue quality collections',function()

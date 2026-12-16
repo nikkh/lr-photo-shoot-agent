@@ -1,6 +1,12 @@
 return {
- schemaVersion=8,
+ schemaVersion=9,
  metadataFieldsForPhotos={
+  {id='gpsStatus',title='GPS Status',dataType='string',searchable=true,browsable=true,readOnly=true},
+  {id='gpsEvidence',title='GPS Evidence',dataType='string',readOnly=true},
+  {id='gpsAssigned',title='Approximate GPS Reference',dataType='string',readOnly=true},
+  {id='geoQuality',title='Geographic Quality',dataType='string',searchable=true,readOnly=true},
+  {id='opportunityAcknowledged',title='Acknowledged Rating Pair',dataType='string',readOnly=true},
+  {id='opportunityStatus',title='Photographic Opportunity Status',dataType='string',searchable=true,readOnly=true},
   {id='imageColour',title='Predominant Image Colour',dataType='string',searchable=true,browsable=true,readOnly=true},
   {id='backgroundColour',title='Predominant Background Colour',dataType='string',searchable=true,browsable=true,readOnly=true},
   {id='secondaryColour',title='Secondary Image Colour',dataType='string',searchable=true,browsable=true,readOnly=true},

@@ -2,6 +2,10 @@ return {
  title='Photo Shoot Agent',
  id='shootAgentReview',
  items={
+  { 'com.nikkh.lr-photo-shoot-agent.gpsStatus' },
+  { 'com.nikkh.lr-photo-shoot-agent.gpsEvidence', height_in_lines=3 },
+  { 'com.nikkh.lr-photo-shoot-agent.geoQuality' },
+  { 'com.nikkh.lr-photo-shoot-agent.opportunityStatus' },
   { 'com.nikkh.lr-photo-shoot-agent.photographicIntent' },
   { 'com.nikkh.lr-photo-shoot-agent.photographicIntentSource' },
   { 'com.nikkh.lr-photo-shoot-agent.aiIntentEvidence', height_in_lines=3 },

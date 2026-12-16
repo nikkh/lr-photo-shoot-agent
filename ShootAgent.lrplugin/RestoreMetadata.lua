@@ -31,7 +31,7 @@ Tasks.startAsyncTask(function()
             else skipped=skipped+1 end
         end
         if #plan==0 then Dialogs.message('Restore Previous Metadata','No safe changes to restore. '..skipped..' photographs excluded because metadata or keyword identity changed.','info'); return end
-        local summary=operation..'\n'..#plan..' photographs to restore; '..skipped..' excluded.\nRestore titles, captions, native stars, eligible keyword assignments and review state changed by the operation. New journals also restore intent, enrichment status and geographic metadata. Older journals do not contain these fields. Classification history, AI assessments, colour labels and keyword definitions remain intact.'
+        local summary=operation..'\n'..#plan..' photographs to restore; '..skipped..' excluded.\nRestore titles, captions, native stars, eligible keyword assignments and review state changed by the operation. New journals also restore intent, enrichment status, geographic metadata and GPS when recorded. Older journals do not contain these fields. Classification history, AI assessments, colour labels and keyword definitions remain intact.'
         if Dialogs.confirm('Restore Previous Metadata?',summary,'Restore','Cancel')~='ok' then return end
         local targets={}
         for _,e in ipairs(plan) do targets[#targets+1]=e.photo end

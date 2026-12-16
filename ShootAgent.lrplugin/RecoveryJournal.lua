@@ -7,6 +7,8 @@ local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
 local location=dofile(Paths.child(_PLUGIN.path,'Location.lua'))
 local extra={'aiEnrichmentVersion'}
 local colour=dofile(Paths.child(_PLUGIN.path,'Colour.lua'))
+local geo=dofile(Paths.child(_PLUGIN.path,'GeoQualityPolicy.lua'))
+local geoFields={'gpsAssigned','gpsStatus','gpsEvidence'}
 for _,k in ipairs(intent.fields) do extra[#extra+1]=k end
 local assessment=dofile(Paths.child(_PLUGIN.path,'Assessment.lua'))
 local function enc(s)
@@ -32,8 +34,12 @@ function M.capture(p,legacy,version)
         history=p:getPropertyForPlugin(_PLUGIN,'batchHistory') or ''}
     assert(r.uuid and r.uuid~='','Missing photo UUID')
     if not legacy then
-        r.schema=version or '3'
-        if r.schema=='3' then for _,k in ipairs(colour.fields) do r[k]=p:getPropertyForPlugin(_PLUGIN,k) or '' end end
+        r.schema=version or '4'
+        if r.schema=='4' then
+            r.gps=geo.coordinate(p:getRawMetadata('gps')) or ''
+            for _,k in ipairs(geoFields) do r[k]=p:getPropertyForPlugin(_PLUGIN,k) or '' end
+        end
+        if r.schema=='3' or r.schema=='4' then for _,k in ipairs(colour.fields) do r[k]=p:getPropertyForPlugin(_PLUGIN,k) or '' end end
         for _,k in ipairs(extra) do r[k]=p:getPropertyForPlugin(_PLUGIN,k) or '' end
         for _,k in ipairs(location.fields) do r[k]=p:getFormattedMetadata(location.sdkKey(k)) or '' end
     end
@@ -66,8 +72,9 @@ local function unpackRow(s)
     assert(r.id and r.uuid and r.title and r.caption and r.rating and r.batch and r.history,'Incomplete snapshot')
     for _,field in ipairs(fields) do assert(r[field]~=nil,'Incomplete review snapshot') end
     if r.schema then
-        assert(r.schema=='2' or r.schema=='3','Unsupported snapshot schema')
-        if r.schema=='3' then for _,k in ipairs(colour.fields) do assert(r[k]~=nil,'Missing recovery colour field') end end
+        assert(r.schema=='2' or r.schema=='3' or r.schema=='4','Unsupported snapshot schema')
+        if r.schema=='4' then assert(r.gps~=nil and (r.gps=='' or geo.decode(r.gps)),'Invalid GPS recovery field'); for _,k in ipairs(geoFields) do assert(r[k]~=nil,'Missing GPS provenance') end end
+        if r.schema=='3' or r.schema=='4' then for _,k in ipairs(colour.fields) do assert(r[k]~=nil,'Missing recovery colour field') end end
         for _,k in ipairs(extra) do assert(r[k]~=nil,'Missing recovery field: '..k) end
         for _,k in ipairs(location.fields) do assert(r[k]~=nil,'Missing location field: '..k) end
     end
@@ -160,9 +167,13 @@ function M.plan(e,index)
     for _,field in ipairs(fields) do
         if e.before[field]~=e.after[field] then changes.review[field]=e.before[field] end
     end
-    if e.before.schema=='2' or e.before.schema=='3' then
+    if e.before.schema=='2' or e.before.schema=='3' or e.before.schema=='4' then
         assert(e.after.schema==e.before.schema,'Recovery schema mismatch')
-        if e.before.schema=='3' then for _,k in ipairs(colour.fields) do if e.before[k]~=e.after[k] then changes.review[k]=e.before[k] end end end
+        if e.before.schema=='4' then
+            if e.before.gps~=e.after.gps then changes.text.gps=e.before.gps end
+            for _,k in ipairs(geoFields) do if e.before[k]~=e.after[k] then changes.review[k]=e.before[k] end end
+        end
+        if e.before.schema=='3' or e.before.schema=='4' then for _,k in ipairs(colour.fields) do if e.before[k]~=e.after[k] then changes.review[k]=e.before[k] end end end
         for _,k in ipairs(extra) do
             if e.before[k]~=e.after[k] then changes.review[k]=e.before[k] end
         end
@@ -179,7 +190,9 @@ function M.apply(p,changes)
         if k=='rating' then
             v=tonumber(v); assert(v and v>=0 and v<=5 and v==math.floor(v),'Invalid rating in journal')
         end
-        p:setRawMetadata(location.sdkKey(k),v)
+        if k=='gps' then
+            if v=='' then p:setRawMetadata('gps',nil) else p:setRawMetadata('gps',assert(geo.decode(v),'Invalid recovery coordinates')) end
+        else p:setRawMetadata(location.sdkKey(k),v) end
     end
     for k,v in pairs(changes.review) do p:setPropertyForPlugin(_PLUGIN,k,v) end
 end
