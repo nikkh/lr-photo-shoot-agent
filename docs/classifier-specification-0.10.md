@@ -1,6 +1,6 @@
-# Comprehensive classifier specification — 0.10 development draft
+# Comprehensive classifier specification — 1.0.0 production baseline
 
-Status: normative instructions for generating results for the new manifest capabilities; not a released or Lightroom-tested contract. Lightroom Classic is authoritative. The current batch export overrides all historical vocabulary copies. The plugin's exact schema and validation rules take precedence over examples. Never publish private batch or verification data to GitHub.
+Status: normative production classifier instructions for 1.0.0 (functionally unchanged from 0.10.0.71). Existing manifest capabilities determine the exact contract. The user reports approximately 8,000 photographs processed during beta; this version bump itself still requires a Lightroom upgrade smoke test. Lightroom Classic is authoritative. The current batch export overrides all historical vocabulary copies. The plugin's exact schema and validation rules take precedence over examples. Never publish private batch or verification data to GitHub.
 
 ## 1. Workflow and completeness
 

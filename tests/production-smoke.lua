@@ -13,10 +13,10 @@ assert(intent.propose(result,{Intent='Photographic work',Confidence='Uncertain',
 local function keyword(name)
     return {getName=function() return name end,getSynonyms=function() return {} end}
 end
-local exact={['~WHAT']=keyword('~WHAT'),['~WHAT|animal']=keyword('animal')}
-local exported={['~WHAT']=true,['~WHAT|animal']=true}
-assert(dynamic.decide('~WHAT|animal|mammal|zebra','High',exact,exported,policy)=='~WHAT|animal|mammal|zebra')
-assert(not dynamic.decide('~WHAT|animal|mammal|zebra','Uncertain',exact,exported,policy))
+local exact={['~WHAT']=keyword('~WHAT'),['~WHAT|~Living Things']=keyword('~Living Things'),['~WHAT|~Living Things|~Animals']=keyword('~Animals')}
+local exported={['~WHAT']=true,['~WHAT|~Living Things']=true,['~WHAT|~Living Things|~Animals']=true}
+assert(dynamic.decide('~WHAT|~Living Things|~Animals|mammal|Zebra','High',exact,exported,policy)=='~WHAT|~Living Things|~Animals|mammal|Zebra')
+assert(not dynamic.decide('~WHAT|~Living Things|~Animals|mammal|Zebra','Uncertain',exact,exported,policy))
 assert(not dynamic.parts('~PHOTOGRAPHY|~Project|Meanwhile'))
 assert(not dynamic.parts('~WHAT|~WHO|name'))
 assert(not dynamic.parts('~WHAT|animal||zebra'))

@@ -1,5 +1,5 @@
 # Production readiness — requirements and proposed design
-Status: planning, not implementation. Continue acceptance testing on 0.5.3.13; consolidate changes after testing. User requirements recorded 2026-12-05.
+Historical beta planning and release history; superseded for ongoing development by [Catalogue quality roadmap](catalogue-quality-roadmap.md) and for the current contract by [production classifier specification](classifier-specification-0.10.md). Status at original publication: planning, not implementation. Continue acceptance testing on 0.5.3.13; consolidate changes after testing. User requirements recorded 2026-12-05.
 
 ## Workflow
 Separate daily commands from administration. Native arbitrary photo context-menu extension not established in SDK; investigate compact launcher and macOS keyboard shortcut. Daily export, combined validate/confirm/import, review queue/resolution, apply AI ratings; geographic command only when implemented. Administration includes audit, migration, restore collections, diagnostics and keyword maintenance.

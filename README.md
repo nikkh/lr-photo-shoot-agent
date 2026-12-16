@@ -1,35 +1,21 @@
-# Lightroom Photo Shoot Agent
+# Lightroom Photo Shoot Agent — 1.0.0
 
-Independent successor to Photo Classifier. Lightroom Classic remains authoritative.
+Production baseline, 16 December 2026. Graduated from beta following the user's reported processing of approximately 8,000 photographs. Lightroom Classic is authoritative.
 
-## 0.2.1 development preview
-Install `ShootAgent.lrplugin` using File > Plug-in Manager > Add. Choose Library > Plug-in Extras > Export Metadata Audit. Select a destination folder. A timestamped subfolder contains keyword-counts.csv, assignments.csv, coverage.csv and COMPLETE.txt. Only use completed exports. The audit is read-only; the separate keyword creation utility requires confirmation. No network requests. Keep audit exports out of this public repository.
+## Install or upgrade
 
-## Audit
-Direct counts count explicit assignments; inclusive counts deduplicate descendants per photo. Includes unused keywords in the four supported branches (~WHAT, ~ATTRIBUTE, ~PHOTOGRAPHY, ~REVIEW); excludes ~WHO, ~WHERE, ~Pets, ~Occasion, ~Relationship and person-type keyword subtrees. Photo IDs are anonymous sequential identifiers within the export, not persistent identifiers. Coverage includes all catalogue records, including virtual copies and untagged photos. Capture year is SDK-derived. Inspect exports before sharing: other keyword names may contain personal information. Avoid editing the catalogue during export.
+Download the repository ZIP, extract it and use Lightroom Classic > File > Plug-in Manager > Add to select `ShootAgent.lrplugin`, or replace the existing plugin files and reload the plugin. Keep a catalogue backup and retain the previous plugin version until the upgrade smoke test passes. The plugin identifier is unchanged. No catalogue migration or reclassification is required by this version change. The SDK version tuple is 1.0.0.0 (build zero); the production release is 1.0.0.
 
-## Agreed design
-- Batch is processing unit; shoot/logical group is shared context; photo is classification unit. Support mixed phone batches.
-- Never modify native GPS, location fields, face regions, person or individual pet identity keywords. Derive ~WHERE capture-location keywords down to locality when reliable; new geographic keywords require approval. Provider undecided.
-- Classify subjects, attributes, genres, purposes; propose title and caption. Preserve existing metadata. Rate only unrated photos (1/3/5). Explicit project context required.
-- Keep operational review metadata private and separate from photographic metadata; multiple reasons visible in Lightroom, with resolution workflow.
-- Use current authoritative hierarchy; additive assignments, validated IDs, approval for new keywords. Taxonomy redesign ongoing.
-- Future: batch export, validated import, review interface, reverse geocoding, comparative assessment. Not implemented in 0.1.
+## Normal workflow
 
-## Acceptance testing (pending)
-Use a disposable catalogue. Check plugin loads and menu runs; parent/child counts with overlapping assignments; unused keywords; duplicate leaf names; virtual copies; untagged photos; excluded branches; GPS/title/caption flags; capture year; cancellation; no catalogue changes. No live Lightroom runtime test has been performed.
+Prepare photographs in Lightroom, including manual People and GPS work. Select the photographs, then choose Library > Plug-in Extras > Export Classification Batch. Upload the completed ZIP privately to the classifier. Place the returned results ZIP in its original batch folder and choose Import Classification Results. Review the validation summary before applying. Use the review queue and Resolve Review Issues for unresolved proposals. Set Photographic Intent and Apply AI Ratings are explicit user actions. Administration contains maintenance and audit utilities. Manage Collections provides collection configuration.
 
-## Keyword architecture utilities (0.2.0)
-Install or reload the plugin. Library > Plug-in Extras offers Validate Keyword Architecture (read-only report of 107 target paths including containers), Preview Keyword Migration (read-only report of 56 advisory mappings with direct assignment counts), and Create Missing Keywords (catalogue write, explicit confirmation required).
+Use the [production classifier specification](docs/classifier-specification-0.10.md) for the current capability-dependent batch and results contract. The filename is retained for compatibility with existing classifier references. The older batch and results documents are historical, not the current contract.
 
-Run validation and preview first, share report ZIPs privately, and do not run creation on the production catalogue before reviewing results and testing on a backed-up disposable catalogue. Creation only adds unblocked missing paths, with category-specific Include on Export settings and no synonyms initially; review before production use. Existing keywords, photos, assignments and protected branches are not modified by design. Additive migration of eligible mappings is implemented in 0.2.1; no removal or reassignment of original keywords. Case conflicts require manual resolution; report does not enumerate every unexpected legacy keyword or audit all export attributes. Preview counts direct assignments, not inclusive descendants or union counts. The manifest supplies versioned audit and architecture runtime messages; SDK startup errors may be outside the error handler.
+## Production safeguards
 
-Acceptance tests pending: load menus, validate exact/missing/case conflicts, compare migration counts against audit, cancel creation without writes, create on test catalogue, rerun validation and creation (idempotence), check protected metadata and export attributes. Read-only 0.2.0 reports were supplied; 0.2.1 has not been runtime-tested.
+The existing importer, metadata schema, assessment rubric, enrichment version, keyword policy, collection definitions and plugin identifier are unchanged from 0.10.0.71. Preserve native ratings, GPS, People metadata and manual intent overrides; preserve existing titles and captions except supported explicit corrections. Never publish private catalogue exports or previews to this public repository.
 
+## Release and maintenance
 
-## 0.2.1 implementation update
-Retain existing lowercase canonical paths for framing close-up, full body, headshot, upper body and treatment black and white, duotone, monotone; seven case-only mappings are no-ops. New descriptive photographic leaf keywords default to Include on Export true (including environment, viewpoint and effects); purpose, context, project, role and organisational containers default false. Existing export settings are unchanged. Creation does not add synonyms. Migration preview includes direct source/destination overlap and unique missing assignments per eligible destination (destination totals repeat on mapping rows; do not sum repeated totals). Apply Additive Keyword Migration only adds mappings marked COPY, MOVE or CONSOLIDATE; all others remain advisory. Original keywords retained, local attempt log and completion marker. No production write authorised by this documentation. Test on disposable backed-up catalogue before production creation or migration. Runtime testing pending; failures may leave attempted log entries, which are not proof of committed changes. Do not publish logs containing catalogue identifiers.
-
-
-## 0.3.0.8 development preview
-0.2.2.7 keyword creation, additive migration, post-migration preview and repeat execution were reported successful in Lightroom; audit verification is limited to exported fields. New read-only Export Classification Batch command; see [schema 1](docs/batch-contract.md). All menu and normal runtime messages now show full four-component version. Exporter requires live testing. Keep GPS, previews, captions and other private batch data out of this public repository.
+See [1.0.0 baseline and acceptance notes](docs/release-1.0.0.md). The next phase is continuous catalogue quality management, using native Smart Collections first. See the [quality roadmap](docs/catalogue-quality-roadmap.md). Historical development notes remain in the repository history and [previous roadmap](docs/production-roadmap.md).

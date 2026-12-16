@@ -9,4 +9,7 @@ jobs:
       - run: |
           set -eu
           find ShootAgent.lrplugin -name '*.lua' -print0 | xargs -0 -n 1 luac5.1 -p
-          lua5.1 tests/production-smoke.lua
+          for test in tests/*.lua; do
+            echo "Running $test"
+            lua5.1 "$test"
+          done

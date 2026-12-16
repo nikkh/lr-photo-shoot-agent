@@ -1,4 +1,6 @@
 # Classification results contract — schema 1
+
+**Historical contract — not applicable to current production exports.** Use the [1.0.0 classifier specification](classifier-specification-0.10.md) for current manifest capabilities and result requirements.
 Development preview 0.4.0.9. Place the two result CSVs inside the original completed ShootBatch folder, retaining all original files unchanged. Both files required, even if there are no keyword additions. UTF-8 CSV; quote commas, quotes and multiline values correctly.
 
 results.csv header:

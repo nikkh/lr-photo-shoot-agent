@@ -1,4 +1,6 @@
 # Classification batch contract — schema 1
+
+**Historical contract — not applicable to current production exports.** Use the [1.0.0 classifier specification](classifier-specification-0.10.md) for current manifest capabilities and result requirements.
 Implemented export in 0.3.0.8; importer and result schema not implemented.
 
 Export selected Lightroom catalogue records to a private local folder. Manually ZIP the entire completed folder for upload. No network requests or catalogue writes. No automatic ZIP creation in this release. Do not commit batches to public GitHub.
