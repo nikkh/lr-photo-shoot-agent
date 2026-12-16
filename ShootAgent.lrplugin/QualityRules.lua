@@ -52,4 +52,18 @@ for _,entry in ipairs({
     end
     M.ratings[#M.ratings+1]={entry[1],still(union)}
 end
+-- Preserve the exact 1.1.0 definitions for safe in-place migration.
+M.legacyHealth=M.health
+M.legacyRatings=M.ratings
+local function ready(defs)
+    local out={}
+    for _,d in ipairs(defs) do
+        local rule={combine='intersect',r('pick','==',1),r('labelColor','==',3)}
+        for _,condition in ipairs(d[2]) do rule[#rule+1]=condition end
+        out[#out+1]={d[1],rule}
+    end
+    return out
+end
+M.health=ready(M.legacyHealth)
+M.ratings=ready(M.legacyRatings)
 return M

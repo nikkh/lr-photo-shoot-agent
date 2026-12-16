@@ -1,0 +1,5 @@
+# 1.1.1 — Workflow scope correction
+
+All twenty collections introduced in 1.1.0 now require Pick = 1, labelColor = 3 (green using the user's standard label set), and non-video, combined with their original conditions. Existing 1.1.0 rules are migrated in place after confirmation; custom rules and unrelated collections remain untouched. No metadata migration, reclassification or subject audit required. Genre reconciliation and redundant parent cleanup also require picked green stills, including revalidation before write. Full audits may still cache indicators for other photos; their queue membership remains filtered natively.
+
+Upgrade and run Manage Collections > Configure Catalogue Quality Smart Collections. Confirm expected update count, inspect any custom rule conflicts, and test picked green, rejected green, unflagged green, picked yellow and video cases. Change flag or label to verify live membership. Existing workflow queues are deliberately unaffected. Manual keyword edits still require subject indicator refresh; this patch does not implement keyword change observation.

@@ -4,6 +4,7 @@ local Dialogs=import 'LrDialogs'
 local Paths=import 'LrPathUtils'
 local policy=dofile(Paths.child(_PLUGIN.path,'QualityPolicy.lua'))
 local q=dofile(Paths.child(_PLUGIN.path,'QualityIndex.lua'))
+local eligibility=dofile(Paths.child(_PLUGIN.path,'QualityEligibility.lua'))
 local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
 local layout=dofile(Paths.child(_PLUGIN.path,'CollectionLayout.lua'))
 local recovery=dofile(Paths.child(_PLUGIN.path,'RecoveryJournal.lua'))
@@ -15,7 +16,7 @@ Tasks.startAsyncTask(function()
             local plan,targets={},{}
             for _,p in ipairs(catalog:getTargetPhotos()) do
                 local old=intent.read(p)
-                if p:getRawMetadata('isVideo')~=true and policy.intentCandidate(old,q.allDirect(p)) then
+                if eligibility.ready(p) and policy.intentCandidate(old,q.allDirect(p)) then
                     plan[#plan+1]={photo=p,old=old}
                     targets[#targets+1]=p
                 end
@@ -27,7 +28,7 @@ Tasks.startAsyncTask(function()
             local journal=recovery.prepare(dest[1],targets,'Resolve intent from genre')
             layout.gate(catalog,'Resolve intent from genre',function()
                 recovery.verifyBefore(journal)
-                for _,e in ipairs(plan) do assert(intent.same(intent.read(e.photo),e.old) and policy.intentCandidate(e.old,q.allDirect(e.photo)),'Intent or genre changed after confirmation') end
+                for _,e in ipairs(plan) do assert(eligibility.ready(e.photo) and intent.same(intent.read(e.photo),e.old) and policy.intentCandidate(e.old,q.allDirect(e.photo)),'Intent or genre changed after confirmation') end
                 for _,e in ipairs(plan) do
                     e.old.intentOverride='Photographic work'
                     intent.write(e.photo,intent.effective(e.old))

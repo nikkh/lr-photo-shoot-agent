@@ -6,6 +6,7 @@ local Views=import 'LrView'
 local Context=import 'LrFunctionContext'
 local Binding=import 'LrBinding'
 local q=dofile(Paths.child(_PLUGIN.path,'QualityIndex.lua'))
+local eligibility=dofile(Paths.child(_PLUGIN.path,'QualityEligibility.lua'))
 local layout=dofile(Paths.child(_PLUGIN.path,'CollectionLayout.lua'))
 local recovery=dofile(Paths.child(_PLUGIN.path,'RecoveryJournal.lua'))
 local guard=dofile(Paths.child(_PLUGIN.path,'MigrationGuard.lua'))
@@ -18,7 +19,7 @@ Tasks.startAsyncTask(function()
                 local photos=catalog:getTargetPhotos()
                 local counts={}
                 for _,p in ipairs(photos) do
-                    if p:getRawMetadata('isVideo')~=true then
+                    if eligibility.ready(p) then
                         local _,_,rows=q.compute(p,index,ids)
                         for _,r in ipairs(rows) do if r.removable then counts[r.path]=(counts[r.path] or 0)+1 end end
                     end
@@ -41,7 +42,7 @@ Tasks.startAsyncTask(function()
                     for _,r in ipairs(rows) do if r.path==chosen and r.removable then return r end end
                 end
                 for _,p in ipairs(photos) do
-                    if p:getRawMetadata('isVideo')~=true then
+                    if eligibility.ready(p) then
                         local r=find(p,index,ids)
                         if r then plan[#plan+1]={photo=p,desc=table.concat(r.descendants,'\n')}; targets[#targets+1]=p end
                     end
@@ -57,7 +58,7 @@ Tasks.startAsyncTask(function()
                     assert(live[chosen] and live[chosen].id==index[chosen].id,'Parent identity changed')
                     for _,e in ipairs(plan) do
                         local r=find(e.photo,live,map)
-                        assert(r and table.concat(r.descendants,'\n')==e.desc,'Parent or descendants changed after review')
+                        assert(eligibility.ready(e.photo) and r and table.concat(r.descendants,'\n')==e.desc,'Parent or descendants changed after review')
                     end
                     for _,e in ipairs(plan) do e.photo:removeKeyword(live[chosen].keyword) end
                     for _,e in ipairs(plan) do local flags,details=q.compute(e.photo,live,map); q.write(e.photo,flags,details) end
