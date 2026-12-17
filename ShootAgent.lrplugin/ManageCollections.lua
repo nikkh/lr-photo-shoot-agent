@@ -5,6 +5,7 @@ local Views=import 'LrView'
 local Context=import 'LrFunctionContext'
 local Binding=import 'LrBinding'
 local commands={
+ {title='Validate Smart Collections (read-only)',value='ValidateCollections.lua'},
  {title='Upgrade Catalogue Quality Smart Collections',value='ConfigureQualityCollectionsCommand.lua'},
  {title='Rationalise legacy Smart Collections',value='ProductionCollections.lua'},
  {title='Consolidate Photo Shoot Agent collections',value='ConsolidateCollections.lua'},
@@ -30,3 +31,4 @@ Tasks.startAsyncTask(function()
     end)
     if not ok then Dialogs.message('Collection management failed',tostring(err),'critical') end
 end)
+
