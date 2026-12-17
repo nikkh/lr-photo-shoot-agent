@@ -1,0 +1,9 @@
+Photo Shoot Agent 1.3.1 RC2 | Upgrade from 1.3.0
+Back up your catalogue and retain the old plugin. Unzip to a separate folder.
+In Lightroom Classic Plug-in Manager disable the old copy and add ShootAgent.lrplugin. Allow the private metadata schema upgrade. Test on a catalogue copy first.
+Select some existing photos and run Refresh Selected Photo Quality. Catalogue Maintenance can refresh picked green stills in bulk. Decline unrelated GPS changes and corrections.
+Botanical Identification for Selected Photos offers Dismiss or More options > Include / Automatic. These overrides persist per photo across imports for all broad plants and fungi. Collection eligibility rules still apply.
+Older photos without explicit subject evidence qualify automatically only with the directly assigned botanical photography genre and a single botanical keyword. This approximation may miss real subjects or include context. Existing keywords are retained.
+For new exports the classifier must follow BotanicalPolicy in manifest.csv. It omits incidental vegetation from suggestions, retains meaningful setting keywords and marks broad botanical subjects needing ID in result-intent.csv Evidence using [Botanical subject: exact pipe-separated keyword path] or [Botanical: none]. The plugin cannot inspect pixels or enforce classifier compliance. Markers are visible in intent evidence. Older exports lack these instructions.
+All Lua files syntax checked with texlua. Run texlua test.lua from this folder for policy tests. Lightroom SDK, installation and real batch round trip untested.
+RC2 keeps one progress scope through Catalogue Maintenance. Percentages are stage estimates. Run texlua maintenance-test.lua for simulated refresh-only checks.

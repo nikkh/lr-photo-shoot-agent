@@ -17,13 +17,22 @@ Tasks.startAsyncTask(function()
     local ok,err=Tasks.pcall(function()
         guard.run('Catalogue maintenance',function()
             Context.callWithContext('Catalogue maintenance',function(context)
+                local progress=Progress{title='Catalogue maintenance',functionContext=context}
+                local function stage(label,percent)
+                    progress:setCaption(label)
+                    progress:setPortionComplete(percent,100)
+                    Tasks.yield()
+                end
+                progress:setCancelable(false)
+                stage('Checking collections',0)
                 local catalog=App.activeCatalog()
                 local configured,custom=dofile(Paths.child(_PLUGIN.path,'ConfigureQualityCollections.lua')).configure(catalog)
                 if not configured then return end
+                stage('Reading photographs and keywords',2)
                 local photos=catalog:getAllPhotos()
                 local index,ids=q.build(catalog)
                 local overrides=q.overrides(catalog)
-                local progress=Progress{title='Catalogue maintenance — inspect completed photographs',functionContext=context}
+                stage('Inspecting photographs',5)
                 progress:setCancelable(true)
                 local plan,targets,ready,orgCount,intentCount={}, {}, {},0,0
                 for i,p in ipairs(photos) do
@@ -51,9 +60,11 @@ Tasks.startAsyncTask(function()
                             if fix then intentCount=intentCount+1 end
                         end
                     end
-                    if i%100==0 then progress:setPortionComplete(i,#photos); Tasks.yield() end
+                    if i%100==0 then stage('Inspecting photograph '..i..' of '..#photos,5+math.floor(35*i/#photos)) end
                 end
-                progress:done()
+                if progress:isCanceled() then return end
+                progress:setCancelable(false)
+                stage('Waiting for maintenance options',40)
                 local msg=#ready..' picked green stills; '..orgCount..' redundant organisational assignments; '..intentCount..' unresolved intent records with indicative genre.\nRefresh only changes private quality flags. Approving corrections removes only organisational assignments with descriptive descendants and sets genre-based intent as a manual override. No species, ratings, GPS, titles or captions changed.'
                 local apply=false
                 if #plan>0 then
@@ -70,7 +81,9 @@ Tasks.startAsyncTask(function()
                         if not dest then return end
                         root=dest[1]
                     end
+                    stage('Preparing recovery journal',41)
                     local journal=recovery.prepare(root,targets,'Catalogue maintenance')
+                    stage('Checking and applying approved corrections',44)
                     layout.gate(catalog,'Apply catalogue maintenance',function()
                         recovery.verifyBefore(journal)
                         local live,map=q.build(catalog)
@@ -93,6 +106,7 @@ Tasks.startAsyncTask(function()
                             if e.fix then e.old.intentOverride='Photographic work'; intent.write(e.photo,intent.effective(e.old)) end
                         end
                     end)
+                    stage('Verifying corrections',48)
                     local live,map=q.build(catalog)
                     for _,e in ipairs(plan) do
                         local direct=q.direct(e.photo,map)
@@ -101,8 +115,9 @@ Tasks.startAsyncTask(function()
                     end
                     recovery.finish(journal)
                 end
-                local gpsCount=dofile(Paths.child(_PLUGIN.path,'AssignApproximateGPS.lua')).run(catalog,ready)
-                progress=Progress{title='Refresh completed photograph quality',functionContext=context}
+                stage('Checking missing GPS positions',50)
+                local gpsCount=dofile(Paths.child(_PLUGIN.path,'AssignApproximateGPS.lua')).run(catalog,ready,stage)
+                stage('Refreshing photograph quality',70)
                 progress:setCancelable(true)
                 local count=0
                 for i=1,#ready,200 do
@@ -110,12 +125,14 @@ Tasks.startAsyncTask(function()
                     local block={}
                     for j=i,math.min(i+199,#ready) do block[#block+1]=ready[j] end
                     q.refresh(catalog,block); count=count+#block
-                    progress:setPortionComplete(count,#ready); Tasks.yield()
+                    stage('Refreshed '..count..' of '..#ready..' photographs',70+math.floor(29*count/#ready))
                 end
+                if count==#ready then progress:setPortionComplete(100,100) end
                 progress:done()
-                Dialogs.message('Catalogue maintenance',count..' of '..#ready..' quality indicators refreshed. '..gpsCount..' approximate GPS positions assigned.'..(apply and ' Approved corrections applied and journalled.' or ' No photographic metadata corrections applied.')..(#custom>0 and '\nCustom collections retained: '..table.concat(custom,', ') or ''),'info')
+                Dialogs.message('Catalogue maintenance',(count<#ready and 'Refresh stopped. ' or '')..count..' of '..#ready..' quality indicators refreshed. '..gpsCount..' approximate GPS positions assigned.'..(apply and ' Approved corrections applied and journalled.' or ' No photographic metadata corrections applied.')..(#custom>0 and '\nCustom collections retained: '..table.concat(custom,', ') or ''),'info')
             end)
         end)
     end)
     if not ok then Dialogs.message('Catalogue maintenance failed',tostring(err)..'\nEarlier approved operations may already be committed; inspect before retrying.','critical') end
 end)
+

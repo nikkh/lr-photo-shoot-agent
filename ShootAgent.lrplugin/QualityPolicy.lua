@@ -36,7 +36,13 @@ function M.completeness(path,overrides)
     if M.identification(path)~='other' and broad[leaf:lower()] then return 'broad' end
     return 'sufficient'
 end
-function M.parents(index,direct,overrides,intent)
+function M.parents(index,direct,overrides,intent,evidence,mode,genre)
+    local subjects={}
+    evidence=evidence or ""
+    for path in evidence:gmatch("%[Botanical subject: ([^%]]+)%]") do subjects[path:lower()]=true end
+    local legacy=genre and not evidence:find("[Botanical",1,true)
+    local count=0
+    if legacy then for p in pairs(direct) do local k=M.identification(p); if k=="plant" or k=="fungus" then count=count+1 end end end
     local flags={audited=true}
     local rows={}
     for path in pairs(direct) do
@@ -54,6 +60,9 @@ function M.parents(index,direct,overrides,intent)
             if organisational then kind='organisational'; flags.organisationparent=true
             elseif #descendants>0 then kind='potentially redundant'; flags.redundantparent=true
             elseif completeness=='sufficient' then kind='sufficient identification'
+            elseif (M.identification(path)=='plant' or M.identification(path)=='fungus')
+                and mode~='Include' and (mode=='Dismiss' or not (subjects[path:lower()] or (legacy and count==1))) then
+                kind=mode=='Dismiss' and 'botanical review dismissed' or 'no botanical subject evidence'
             else kind='unresolved'; flags.unresolvedparent=true; if intent~='Personal snapshot' then flags['identify'..M.identification(path)]=true end end
             if item.children>0 then flags.directparent=true end
             rows[#rows+1]={path=path,kind=kind,descendants=descendants,removable=not organisational and #descendants>0}
@@ -87,3 +96,4 @@ function M.intentCandidate(state,direct)
     return false
 end
 return M
+

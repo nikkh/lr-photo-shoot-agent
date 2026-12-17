@@ -1,6 +1,7 @@
 return {
- schemaVersion=9,
+ schemaVersion=10,
  metadataFieldsForPhotos={
+  {id='botanicalReview',title='Botanical Review Override',dataType='string',readOnly=true},
   {id='gpsStatus',title='GPS Status',dataType='string',searchable=true,browsable=true,readOnly=true},
   {id='gpsEvidence',title='GPS Evidence',dataType='string',readOnly=true},
   {id='gpsAssigned',title='Approximate GPS Reference',dataType='string',readOnly=true},
@@ -38,3 +39,4 @@ return {
   {id='aiAssessmentBatch',title='AI Assessment Batch',dataType='string',searchable=true},
  }
 }
+

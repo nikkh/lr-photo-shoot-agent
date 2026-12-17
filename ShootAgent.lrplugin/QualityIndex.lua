@@ -43,7 +43,26 @@ function M.overrides(catalog)
     return saved
 end
 function M.compute(photo,index,ids,overrides)
-    return policy.parents(index,M.direct(photo,ids),overrides,photo:getPropertyForPlugin(_PLUGIN,'photographicIntent') or '')
+    local direct=M.direct(photo,ids)
+    local evidence=photo:getPropertyForPlugin(_PLUGIN,'aiIntentEvidence') or ''
+    local genre=false
+    if not evidence:find('[Botanical',1,true) then
+        for path in pairs(direct) do
+            local k=policy.identification(path)
+            if k=='plant' or k=='fungus' then
+                for _,kw in ipairs(photo:getRawMetadata('keywords') or {}) do
+                    if kw:getName():lower()=='botanical photography' then
+                        for p in pairs(M.allDirect(photo)) do
+                            if p:lower()=='~photography|~genre|nature photography|botanical photography' then genre=true end
+                        end
+                        break
+                    end
+                end
+                break
+            end
+        end
+    end
+    return policy.parents(index,direct,overrides,photo:getPropertyForPlugin(_PLUGIN,'photographicIntent') or '',evidence,photo:getPropertyForPlugin(_PLUGIN,'botanicalReview'),genre)
 end
 function M.write(photo,flags,details)
     if (photo:getPropertyForPlugin(_PLUGIN,'qualityParentFlags') or '')~=flags then
@@ -70,3 +89,4 @@ function M.refresh(catalog,photos)
     end)
 end
 return M
+

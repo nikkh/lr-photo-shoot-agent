@@ -108,6 +108,7 @@ Tasks.startAsyncTask(function()
             row(manifest,{'AutoAttributeSchema','1'})
             row(manifest,{'DynamicKeywordSchema','1'})
             row(manifest,{'IntentSchema','1'})
+            row(manifest,{'BotanicalPolicy',[[For plants and fungi omit incidental vegetation from new keyword suggestions. Keep meaningful framing or setting keywords without identification requests. Only seek identification for primary or significant secondary botanical subjects. In result-intent.csv append to Evidence one [Botanical subject: FULL_PATH] per broad botanical subject needing identification, replacing FULL_PATH with the exact pipe-separated ~WHAT keyword path. Otherwise append [Botanical: none]. Keep total Evidence within 1024 bytes. Preserve existing assignments.]]})
             row(manifest,{'ViewpointSchema','1'})
             row(manifest,{'LocationSchema','1'})
             row(manifest,{'ColourSchema','1'})
@@ -395,3 +396,4 @@ Tasks.startAsyncTask(function()
     end)
     if not ok then Dialogs.message(label..' — batch export failed',tostring(err),'critical') end
 end)
+
