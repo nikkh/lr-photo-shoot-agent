@@ -2,13 +2,14 @@ return {
     LrSdkVersion = 6.0,
     LrSdkMinimumVersion = 6.0,
     LrToolkitIdentifier = "com.nikkh.lr-photo-shoot-agent",
-    LrPluginName = "Photo Shoot Agent 1.3.3",
+    LrPluginName = "Photo Shoot Agent 1.4.0",
     LrMetadataProvider = "ReviewMetadata.lua",
     LrMetadataTagsetFactory = "ReviewTagset.lua",
     LrLibraryMenuItems = {
         { title = "Botanical Identification for Selected Photos...", file = "BotanicalReview.lua" },
         { title = "Export Classification Batch", file = "ExportBatch.lua" },
         { title = "Import Classification Results", file = "ApplyResults.lua" },
+        { title = "Export GPS and Review Workload...", file = "ExportWorkload.lua" },
         { title = "Open Review Queue", file = "ReviewQueue.lua" },
         { title = "Resolve Review Issues...", file = "ReviewActions.lua" },
         { title = "Set Photographic Intent...", file = "SetIntent.lua" },
@@ -18,8 +19,8 @@ return {
         { title = "Review Parent Keywords...", file = "ReviewParentAssignments.lua" },
         { title = "Catalogue Maintenance...", file = "CatalogueMaintenance.lua" },
         { title = "Manage Collections...", file = "ManageCollections.lua" },
-        { title = "Administration... (1.3.3)", file = "Administration.lua" },
+        { title = "Administration... (1.4.0)", file = "Administration.lua" },
     },
-    VERSION = { major = 1, minor = 3, revision = 3, build = 0 },
+    VERSION = { major = 1, minor = 4, revision = 0, build = 0 },
 }
 

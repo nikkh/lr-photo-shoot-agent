@@ -321,6 +321,11 @@ local function individual(catalog,label)
     dofile(Paths.child(_PLUGIN.path,'QualityIndex.lua')).refresh(catalog,{p})
     -- Verified success is silent; audit and queue remain available.
 end
+function M.sharedEligible(issue)
+    if issue.status~='Open' or issue.incorrect~='' or #lines(issue.proposed)~=1 then return false end
+    if issue.key:match('^legacy%-') and (issue.category~='New keyword' or #lines(issue.reason)~=1) then return false end
+    return pcall(validateTarget,issue.proposed)
+end
 function M.run(mode)
     Tasks.startAsyncTask(function()
         local label='Photo Shoot Agent (version unavailable)'
@@ -357,11 +362,7 @@ function M.run(mode)
             local records={}
             local shared
             local common
-            local function eligible(issue)
-                if issue.status~='Open' or issue.incorrect~='' or #lines(issue.proposed)~=1 then return false end
-                if issue.key:match('^legacy%-') and (issue.category~='New keyword' or #lines(issue.reason)~=1) then return false end
-                return pcall(validateTarget,issue.proposed)
-            end
+            local eligible=M.sharedEligible
             for _,p in ipairs(selected) do
                 local r=read(p)
                 if r.reviewStatus=='Review required' then
@@ -520,3 +521,4 @@ function M.run(mode)
     end)
 end
 return M
+
