@@ -227,5 +227,7 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
     if geo then assert(location.same(location.read(p),values),'Location verification failed') end
     assert(issues.read(p)==issues.pack(records),'Review verification failed')
     recovery.finish(journal)
+    dofile(Paths.child(_PLUGIN.path,'QualityIndex.lua')).refresh(catalog,{p})
 end
 return M
+

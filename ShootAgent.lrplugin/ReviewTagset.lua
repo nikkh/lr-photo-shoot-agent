@@ -14,7 +14,7 @@ return {
   { 'com.nikkh.lr-photo-shoot-agent.backgroundColour' },
   { 'com.nikkh.lr-photo-shoot-agent.secondaryColour' },
   { 'com.nikkh.lr-photo-shoot-agent.qualityParentFlags' },
-  { 'com.nikkh.lr-photo-shoot-agent.qualityParentDetails', height_in_lines=5 },
+  { 'com.nikkh.lr-photo-shoot-agent.qualityParentDetails', height_in_lines=10 },
   'com.adobe.filename','com.adobe.title','com.adobe.caption',
   { 'com.nikkh.lr-photo-shoot-agent.reviewStatus' },
   { 'com.nikkh.lr-photo-shoot-agent.reviewCategories' },
@@ -33,3 +33,4 @@ return {
   { 'com.nikkh.lr-photo-shoot-agent.aiAssessmentDate' },
  }
 }
+

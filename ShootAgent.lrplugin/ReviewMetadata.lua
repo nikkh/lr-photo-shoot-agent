@@ -1,6 +1,7 @@
 return {
- schemaVersion=10,
+ schemaVersion=11,
  metadataFieldsForPhotos={
+  {id='parentExceptions',title='Kept Parent Signatures',dataType='string',searchable=false,readOnly=true},
   {id='botanicalReview',title='Botanical Review Override',dataType='string',readOnly=true},
   {id='gpsStatus',title='GPS Status',dataType='string',searchable=true,browsable=true,readOnly=true},
   {id='gpsEvidence',title='GPS Evidence',dataType='string',readOnly=true},

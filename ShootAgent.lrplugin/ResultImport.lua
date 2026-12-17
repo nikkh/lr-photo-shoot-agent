@@ -2,6 +2,7 @@ local Tasks=import 'LrTasks'
 local App=import 'LrApplication'
 local Dialogs=import 'LrDialogs'
 local Paths=import 'LrPathUtils'
+local parentPolicy=dofile(Paths.child(_PLUGIN.path,'QualityPolicy.lua'))
 local Context=import 'LrFunctionContext'
 local Progress=import 'LrProgressScope'
 local Files=import 'LrFileUtils'
@@ -429,7 +430,7 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
             if root=='~WHERE' then error('Geographic assignment deferred until verified geocoder is implemented') end
             assert(exported[path] and exact[path],'Unknown keyword: '..path)
             assert(not current[path],'Already assigned: '..path)
-            keys[#keys+1]=exact[path]
+            -- Build the assignment list after validation and parent filtering.
         end
         local corrections={}
         for path,change in pairs(removals[id] or {}) do
@@ -463,6 +464,10 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
         for path in pairs(additions[id] or {}) do finalKeywords[path]=true end
         for path in pairs(autoPaths) do finalKeywords[path]=true end
         for path in pairs(removals[id] or {}) do finalKeywords[path]=nil end
+        local skipped=parentPolicy.suppress(finalKeywords,current,autoPaths,corrections)
+        for path in pairs(additions[id] or {}) do
+            if not skipped[path] then keys[#keys+1]=exact[path] end
+        end
         for _,c in ipairs(resolutions[id] or {}) do assert(existingIssueKeys[c.IssueKey],'Cannot resolve newly raised issue') end
         local genreCorrections={}
         for _,c in ipairs(corrections) do
@@ -494,7 +499,7 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
             assert(#reviewSummary[field]<512,'Searchable review field exceeds 511 bytes: '..id..' / '..field)
         end
         local oldLabel,pick,eligible=workflow(p)
-        plan[#plan+1]={photo=p,result=r,oldLocation=oldLocation,newLocation=newLocation,locationPath=locationPath,oldIntent=oldIntent,newIntent=newIntent,oldColour=oldColour,newColour=newColour,keys=keys,autoPaths=autoPaths,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
+        plan[#plan+1]={photo=p,result=r,oldLocation=oldLocation,newLocation=newLocation,locationPath=locationPath,oldIntent=oldIntent,newIntent=newIntent,oldColour=oldColour,newColour=newColour,skipped=skipped,keys=keys,autoPaths=autoPaths,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
     end
     assert(#plan>0,'No results')
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
@@ -562,6 +567,9 @@ function M.run(apply)
             local summary=#plan..' photographs (comprehensive classification); '..count..' keyword additions; '..review..' requiring review.\n'..green..' to label Green; '..protected..' red/rejected labels protected.'
             summary=summary..'\n'..reclassified..' previously classified. '..newIssues..' new review issues; '..deferred..' previously decided issues not reopened.'
             summary=summary..'\n'..autoResolved..' obsolete issues automatically resolved with evidence.'
+            local suppressedParents=0
+            for _,e in ipairs(plan) do for _ in pairs(e.skipped) do suppressedParents=suppressedParents+1 end end
+            summary=summary..'\n'..suppressedParents..' redundant incoming subject parents skipped.'
             summary=summary..'\n'..removed..' explicit keyword corrections.'
             summary=summary..'\n'..assessed..' independent AI assessments; native stars unchanged.'
             summary=summary..'\n'..textCount..' explicit title/caption corrections.'
@@ -717,6 +725,7 @@ function M.run(apply)
                         assert((a==nil)==(b==nil),'Text correction plan changed')
                         if a then for k,v in pairs(a) do assert(b[k]==v,'Text correction plan changed') end end
                     end
+                    assert(signature(e.skipped)==signature(plan[i].skipped),'Suppressed parents changed')
                     assert(signature(e.autoPaths)==signature(plan[i].autoPaths),'Automatic attribute plan changed')
                     for path,a in pairs(e.autoPaths) do
                         local old=plan[i].autoPaths[path]
@@ -869,3 +878,4 @@ function M.run(apply)
     end)
 end
 return M
+

@@ -62,7 +62,7 @@ function M.compute(photo,index,ids,overrides)
             end
         end
     end
-    return policy.parents(index,direct,overrides,photo:getPropertyForPlugin(_PLUGIN,'photographicIntent') or '',evidence,photo:getPropertyForPlugin(_PLUGIN,'botanicalReview'),genre)
+    return policy.parents(index,direct,overrides,photo:getPropertyForPlugin(_PLUGIN,'photographicIntent') or '',evidence,photo:getPropertyForPlugin(_PLUGIN,'botanicalReview'),genre,photo:getPropertyForPlugin(_PLUGIN,'parentExceptions'))
 end
 function M.write(photo,flags,details)
     if (photo:getPropertyForPlugin(_PLUGIN,'qualityParentFlags') or '')~=flags then

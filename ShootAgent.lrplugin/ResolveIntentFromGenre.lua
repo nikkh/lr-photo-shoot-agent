@@ -36,8 +36,10 @@ Tasks.startAsyncTask(function()
             end)
             for _,e in ipairs(plan) do assert(intent.read(e.photo).intentOverride=='Photographic work','Intent verification failed; do not retry blindly') end
             recovery.finish(journal)
+            q.refresh(catalog,targets)
             Dialogs.message('Intent reconciled',#plan..' photographs updated. Recovery journal: '..journal.path,'info')
         end)
     end)
     if not ok then Dialogs.message('Intent reconciliation failed',tostring(err),'critical') end
 end)
+

@@ -31,7 +31,7 @@ function M.run(all)
                 local path=Paths.child(dest[1],'SubjectQuality-'..UUID.generateUUID()..'.csv')
                 local file=assert(io.open(path,'wb'))
                 context:addCleanupHandler(function() file:close() end)
-                row(file,{'PhotoID','ParentPath','Condition','AssignedDescendants'})
+                row(file,{'PhotoID','ParentPath','Condition','AssignedDescendants','Reason'})
                 local progress=Progress{title='Auditing subject keyword assignments',functionContext=context}
                 progress:setCancelable(true)
                 local processed,flagged=0,0
@@ -46,7 +46,7 @@ function M.run(all)
                                 local flags,details,rows=q.compute(p,index,ids,q.overrides(catalog))
                                 q.write(p,flags,details)
                                 if #rows>0 then flagged=flagged+1 end
-                                for _,r in ipairs(rows) do reports[#reports+1]={p.localIdentifier,r.path,r.kind,table.concat(r.descendants,'; ')} end
+                                for _,r in ipairs(rows) do reports[#reports+1]={p.localIdentifier,r.path,r.kind,table.concat(r.descendants,'; '),r.note or ''} end
                             end
                             processed=processed+1
                         end
@@ -68,3 +68,4 @@ function M.run(all)
     end)
 end
 return M
+

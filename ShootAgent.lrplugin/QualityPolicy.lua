@@ -36,7 +36,38 @@ function M.completeness(path,overrides)
     if M.identification(path)~='other' and broad[leaf:lower()] then return 'broad' end
     return 'sufficient'
 end
-function M.parents(index,direct,overrides,intent,evidence,mode,genre)
+
+-- Use exact local keyword identities AND paths. A changed descendant set needs fresh review.
+function M.parentKey(index,path,children)
+    local function token(p)
+        return tostring(index[p].id)..':'..p:gsub('[^%w]',function(c) return string.format('%%%02X',c:byte()) end)
+    end
+    local parts={token(path)}
+    for _,child in ipairs(children) do parts[#parts+1]=token(child) end
+    return table.concat(parts,',')
+end
+function M.descriptive(path)
+    return M.eligible(path) and not path:match('^~[^|]+$') and not path:match('|~[^|]+$')
+end
+-- Only suppress incoming assignments. Validated explicit correction targets must survive.
+function M.suppress(final,current,automatic,corrections)
+    local skip,required={},{}
+    for _,c in ipairs(corrections) do required[c.replacement]=true end
+    for child in pairs(final) do
+        if M.descriptive(child) then
+            local parent=child:match('^(.*)|[^|]+$')
+            while parent do
+                if final[parent] and not current[parent] and not required[parent] and M.descriptive(parent) then
+                    skip[parent]=true
+                end
+                parent=parent:match('^(.*)|[^|]+$')
+            end
+        end
+    end
+    for path in pairs(skip) do final[path]=nil; automatic[path]=nil end
+    return skip
+end
+function M.parents(index,direct,overrides,intent,evidence,mode,genre,exceptions)
     local subjects={}
     evidence=evidence or ""
     for path in evidence:gmatch("%[Botanical subject: ([^%]]+)%]") do subjects[path:lower()]=true end
@@ -47,17 +78,20 @@ function M.parents(index,direct,overrides,intent,evidence,mode,genre)
     local rows={}
     for path in pairs(direct) do
         local item=index[path]
-        if item and M.eligible(path) and (item.children>0 or (M.completeness(path,overrides)=='broad' and M.identification(path)~='other')) then
+        if item and M.eligible(path) and (path:match('^~[^|]+$') or path:match('|~[^|]+$') or item.children>0 or (M.completeness(path,overrides)=='broad' and M.identification(path)~='other')) then
             local descendants={}
             for child in pairs(direct) do
-                if index[child] and M.descendant(path,child) then descendants[#descendants+1]=child end
+                if index[child] and M.descriptive(child) and M.descendant(path,child) then descendants[#descendants+1]=child end
             end
             table.sort(descendants)
             local leaf=path:match('[^|]+$')
             local completeness=M.completeness(path,overrides)
             local organisational=completeness=='organisational'
+            local key=M.parentKey(index,path,descendants)
+            local kept=#descendants>0 and ('\n'..(exceptions or '')..'\n'):find('\n'..key..'\n',1,true)
             local kind
             if organisational then kind='organisational'; flags.organisationparent=true
+            elseif kept then kind='kept by reviewer'
             elseif #descendants>0 then kind='potentially redundant'; flags.redundantparent=true
             elseif completeness=='sufficient' then kind='sufficient identification'
             elseif (M.identification(path)=='plant' or M.identification(path)=='fungus')
@@ -65,14 +99,22 @@ function M.parents(index,direct,overrides,intent,evidence,mode,genre)
                 kind=mode=='Dismiss' and 'botanical review dismissed' or 'no botanical subject evidence'
             else kind='unresolved'; flags.unresolvedparent=true; if intent~='Personal snapshot' then flags['identify'..M.identification(path)]=true end end
             if item.children>0 then flags.directparent=true end
-            rows[#rows+1]={path=path,kind=kind,descendants=descendants,removable=not organisational and #descendants>0}
+            rows[#rows+1]={path=path,kind=kind,descendants=descendants,key=key,removable=not organisational and not kept and #descendants>0}
         end
     end
     table.sort(rows,function(a,b) return a.path<b.path end)
     local tokens,details={},{}
     for key in pairs(flags) do tokens[#tokens+1]=key end
     table.sort(tokens)
-    for _,r in ipairs(rows) do details[#details+1]=r.kind..': '..r.path end
+    for _,r in ipairs(rows) do
+        local note=''
+        if r.kind=='organisational' then
+            note=r.path=='~WHAT' and ' (protected root)' or (#r.descendants==0 and ' (no direct descriptive descendant)' or ' (review in Catalogue Maintenance)')
+        end
+        r.note=note
+        details[#details+1]=r.kind..': '..r.path..note
+        for _,child in ipairs(r.descendants) do details[#details+1]='  -> '..child end
+    end
     return table.concat(tokens,' '),table.concat(details,'\n'),rows
 end
 M.workGenres={
