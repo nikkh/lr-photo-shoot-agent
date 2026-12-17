@@ -1,0 +1,8 @@
+PrivateGeoPlan.lua
+GeoPreview-*.csv
+Recovery-*.journal*
+GeographicEvidence-*.csv
+GPS-Workload-*.csv
+Review-Workload-*.csv
+*Private*.zip
+Private-*.csv

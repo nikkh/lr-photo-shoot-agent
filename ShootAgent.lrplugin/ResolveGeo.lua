@@ -1,0 +1,109 @@
+local Tasks=import 'LrTasks'
+local Paths=import 'LrPathUtils'
+local Files=import 'LrFileUtils'
+local Dialogs=import 'LrDialogs'
+local function mod(n) return dofile(Paths.child(_PLUGIN.path,n..'.lua')) end
+local journalPath
+local function run(ctx)
+    local plan=Paths.child(_PLUGIN.path,'PrivateGeoPlan.lua')
+    if not Files.exists(plan) then Dialogs.message('No private plan','Use the private release containing your catalogue plan. No changes made.','info');return end
+    local rows=dofile(plan)
+    local engine=mod('GeoResolution')
+    local recovery=mod('RecoveryJournal')
+    local layout=mod('CollectionLayout')
+    local csv=mod('Workload').csv
+    local cat=import('LrApplication').activeCatalog()
+    local f=import('LrView').osFactory()
+    local bind=import('LrView').bind
+    local props=import('LrBinding').makePropertyTable(ctx)
+    local items={{title='Fill missing GPS only',value='fill'},{title='Correct location keywords and fill listed blanks',value='move'},
+        {title='Replace listed suspect GPS only',value='repair'},{title='Confirm reconciled location reviews only',value='review'}}
+    local seen,groups,counts={},{},{}
+    for _,r in ipairs(rows) do
+        engine.validate(r)
+        local key=r.mode..' / '..r.label
+        if not counts[key] then groups[#groups+1]=key;counts[key]=0 end
+        counts[key]=counts[key]+1
+        assert(not seen[r.id],'Repeated photo in plan');seen[r.id]=true
+    end
+    table.sort(groups)
+    for _,key in ipairs(groups) do items[#items+1]={title=key..' ('..counts[key]..')',value=key} end
+    props.mode='fill';props.selected=false
+    if Dialogs.presentModalDialog{title='Resolve geographic evidence',contents=f:column{bind_to_object=props,
+        f:popup_menu{items=items,value=bind('mode'),width_in_chars=56},
+        f:checkbox{title='Only explicitly selected photos',value=bind('selected')},
+        f:static_text{title='Unchecked scans the catalogue. Preview writes a private CSV only.'}},
+        actionVerb='Preview'}~='ok' then return end
+    local dest=Dialogs.runOpenPanel{title='Choose private folder for preview and recovery files',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false}
+    if not dest then return end
+    local mode=props.mode:match('^%a+')
+    local photos={}
+    if props.selected then assert(cat:getTargetPhoto(),'Select photographs first') end
+    for _,p in ipairs(props.selected and cat:getTargetPhotos() or cat:getAllPhotos()) do photos[tostring(p.localIdentifier)]=p end
+    local progress=import('LrProgressScope'){title='Checking geographic evidence',functionContext=ctx}
+    progress:setCancelable(true)
+    local path=Paths.child(dest[1],'GeoPreview-'..import('LrUUID').generateUUID()..'.csv')
+    local stream=assert(io.open(path,'wb'))
+    ctx:addCleanupHandler(function() if stream then stream:close() end end)
+    local header={'Status','PhotoID','Filename','Capture','Group','Source','OldGPS','NewGPS','CurrentPath','NewPath','ReviewKey','ReviewReason','Proposed','Obsolete','PhotoTitle'}
+    assert(stream:write(csv(header,#header)))
+    local targets,work={},{}
+    local skipped=0
+    for i,r in ipairs(rows) do
+        if i%50==1 then
+            progress:setPortionComplete(i-1,#rows);Tasks.yield()
+            if progress:isCanceled() then return end
+        end
+        local p=photos[r.id]
+        if (r.mode==props.mode or r.mode..' / '..r.label==props.mode) and (p or not props.selected) then
+            local ok,why=engine.check(p,r)
+            if ok then targets[#targets+1]=p;work[#work+1]=r else skipped=skipped+1 end
+            assert(stream:write(csv({ok and 'Proposed' or why,r.id,r.file,r.iso,r.label,r.source,r.old,r.gps or '',r.path,r.target or '',r.key or '',r.reason or '',r.add or '',r.remove or '',r.description or ''},#header)))
+        end
+    end
+    assert(stream:close());stream=nil
+    progress:done()
+    import('LrShell').revealInShell(path)
+    local msg=#work..' proposed. '..skipped..' skipped. Review the CSV before applying. To use a subset cancel and rerun with selected photos.\n'..path
+    if #work==0 then Dialogs.message('No matching changes',msg,'info'); return end
+    local labels={fill='Assign approximate GPS to empty fields',move='Replace listed location keywords and fill listed GPS blanks',repair='Overwrite listed matching GPS with approximate positions',review='Close listed location issues based on current keyword assignments'}
+    local label=labels[mode]
+    if Dialogs.confirm(label..'?',msg..'\nKeep a catalogue backup. The CSV is a preview and edits to it are ignored.','Apply '..#work,'Cancel')~='ok' then return end
+    local saving=import('LrProgressScope'){title=label,functionContext=ctx}
+    saving:setCancelable(false)
+    journalPath=nil
+    local journal=recovery.prepare(dest[1],targets,label)
+    journalPath=journal.path
+    local changed=0
+    local attempted=false
+    local success,problem=Tasks.pcall(function()
+        layout.gate(cat,label,function()
+            recovery.verifyBefore(journal)
+            local index=mode=='move' and recovery.keywordIndex(cat) or {}
+            for i,r in ipairs(work) do
+                assert(engine.check(targets[i],r))
+                if r.target then assert(index[r.path],'Missing original location') end
+            end
+            for i,r in ipairs(work) do
+                attempted=true
+                engine.write(targets[i],r,index,cat)
+                changed=i
+                if i%20==0 then saving:setPortionComplete(i,#work) end
+            end
+        end)
+    end)
+    if not success and not attempted then error(problem) end
+    if not success then
+        local any=false
+        for _,e in ipairs(journal.records) do if not recovery.same(recovery.capture(e.photo),e.before) then any=true;break end end
+        if not any then error(problem) end
+    end
+    recovery.finish(journal)
+    if not success then error('Check for partial changes. '..tostring(problem)) end
+    saving:done()
+    Dialogs.message('Geographic resolution complete',changed..' verified. Keep the journal and both companion files.\n'..journal.path,'info')
+end
+Tasks.startAsyncTask(function()
+    local ok,err=Tasks.pcall(function() import('LrFunctionContext').callWithContext('Resolve geographic evidence',run) end)
+    if not ok then Dialogs.message('Geographic resolution stopped',tostring(err)..(journalPath and '\nInspect journal and catalogue before retrying.\n'..journalPath or ''),'critical') end
+end)
