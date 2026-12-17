@@ -1,0 +1,93 @@
+-- All catalogue-specific data belongs in the private release, never in source control.
+local M={}
+local function mod(n) return dofile(import('LrPathUtils').child(_PLUGIN.path,n..'.lua')) end
+local gps=mod('GeoQualityPolicy')
+local geo=mod('GeoQuality')
+local ready=mod('QualityEligibility').ready
+local issues=mod('ReviewIssues')
+local function prop(p,k) return p:getPropertyForPlugin(_PLUGIN,k) or '' end
+local function where(path)
+    return type(path)=='string' and path:match('^~WHERE|[^|]+') and not path:find('[%c]') and not path:find('||',1,true) and not path:match('|$')
+end
+function M.validate(r)
+    assert(r.id and r.file and r.iso and r.batch and where(r.path),'Incomplete photograph reference')
+    assert(r.mode=='fill' or r.mode=='repair' or r.mode=='move' or r.mode=='review','Invalid action')
+    if r.mode=='review' then
+        assert(not r.gps and not r.target and r.key and where(r.add) and where(r.remove) and r.reason,'Invalid review')
+    else
+        if r.mode=='move' then assert(where(r.target) and r.path~=r.target,'Invalid keyword move')
+        else assert(not r.target and r.gps,'GPS only') end
+        if r.gps then assert(gps.coordinate(gps.decode(r.gps))==r.gps and r.gps~='0.000000,0.000000','Invalid coordinate') end
+        if r.mode=='repair' then assert(gps.decode(r.old) and r.old~=r.gps,'Invalid repair')
+        else assert(r.old=='','Existing GPS protected') end
+    end
+end
+local function direct(p)
+    local w={}
+    for k in pairs(geo.paths(p)) do if k:match('^~WHERE|') then w[#w+1]=k end end
+    table.sort(w)
+    return gps.deepest(geo.paths(p)),table.concat(w,'\n')
+end
+function M.check(p,r)
+    if not p or tostring(p.localIdentifier)~=r.id or p:getFormattedMetadata('fileName')~=r.file or
+       tostring(p:getRawMetadata('dateTimeOriginalISO8601') or '')~=r.iso or prop(p,'classifiedBatch')~=r.batch then return nil,'Identity or batch changed' end
+    if not ready(p) then return nil,'No longer a picked green still' end
+    local path,assigned=direct(p)
+    if not path or path~=r.path or assigned~=(r.assigned or r.path) then return nil,'Location changed or ambiguous' end
+    local native=p:getRawMetadata('gps')
+    if (native~=nil and gps.coordinate(native)~=r.old) or (native==nil and r.old~='') then return nil,'GPS changed or already applied' end
+    if r.state and prop(p,'reviewStatus')~=r.state or r.gpsState and prop(p,'gpsStatus')~=r.gpsState then return nil,'Status changed' end
+    if r.mode=='review' then
+        if prop(p,'reviewStatus')~='Review required' or not (path==r.add or path:sub(1,#r.add+1)==r.add..'|')
+            or path==r.remove or path:sub(1,#r.remove+1)==r.remove..'|' then return nil,'Review no longer matches' end
+        local ok,records=pcall(issues.unpack,issues.read(p))
+        if ok then for _,i in ipairs(records) do
+            if i.status=='Open' and i.key==r.key and i.incorrect==r.remove and i.proposed==r.add and i.reason==r.reason then
+                i.status='Resolved';i.decisionDate=os.date('%Y-%m-%d')
+                i.resolutionEvidence='User confirmed existing location assignment: '..path
+                return records
+            end
+        end end
+        return nil,'Issue absent or changed'
+    end
+    if prop(p,'gpsAssigned')~='' or prop(p,'gpsStatus')=='Manually adjusted' then return nil,'Protected GPS history' end
+    return true
+end
+function M.write(p,r,index,cat)
+    local records,why=M.check(p,r)
+    assert(records,why)
+    if r.mode=='review' then
+        issues.write(p,records)
+        assert(issues.read(p)==issues.pack(records),'Review readback failed')
+        return
+    end
+    if r.target then
+        local parent,path=nil,''
+        for part in r.target:gmatch('[^|]+') do
+            path=path=='' and part or path..'|'..part
+            if not index[path] then
+                assert(parent and part:sub(1,1)~='~','Missing root or grouping keyword')
+                index[path]=assert(cat:createKeyword(part,{},true,parent,false),'Cannot create location')
+            end
+            parent=index[path]
+            assert(parent:getAttributes().keywordType~='person','Person keyword protected')
+        end
+        p:addKeyword(parent)
+        assert(geo.paths(p)[r.target],'Location addition failed')
+        p:removeKeyword(assert(index[r.path]))
+        assert(direct(p)==r.target,'Location verification failed')
+    end
+    if r.gps then
+        p:setRawMetadata('gps',gps.decode(r.gps))
+        p:setPropertyForPlugin(_PLUGIN,'gpsAssigned',r.gps)
+        p:setPropertyForPlugin(_PLUGIN,'gpsStatus','Approximate GPS')
+        p:setPropertyForPlugin(_PLUGIN,'gpsEvidence',r.label..' / '..r.source)
+        assert(gps.coordinate(p:getRawMetadata('gps'))==r.gps and prop(p,'gpsAssigned')==r.gps and prop(p,'gpsStatus')=='Approximate GPS','GPS readback failed')
+    elseif r.target then
+        local status,quality,path,ref=geo.candidate(p,geo.references(cat))
+        p:setPropertyForPlugin(_PLUGIN,'gpsStatus',status)
+        p:setPropertyForPlugin(_PLUGIN,'gpsEvidence',path..(ref and ref.source and ' / '..ref.source or ''))
+        p:setPropertyForPlugin(_PLUGIN,'geoQuality',quality)
+    end
+end
+return M

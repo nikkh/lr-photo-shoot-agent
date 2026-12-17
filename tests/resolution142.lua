@@ -1,0 +1,127 @@
+-- Run from release root in a fresh texlua process. Uses synthetic photos only.
+_PLUGIN={path='ShootAgent.lrplugin'}
+local sdk={LrPathUtils={child=function(a,b) return a..'/'..b end},LrPrefs={prefsForPlugin=function()return {} end}}
+function import(n) return sdk[n] or {} end
+local function mod(n) return dofile(_PLUGIN.path..'/'..n..'.lua') end
+local engine=mod('GeoResolution')
+local journal=mod('RecoveryJournal')
+local ledger=mod('ReviewIssues')
+local gps=mod('GeoQualityPolicy')
+local index={}
+local function keyword(path)
+    if index[path] then return index[path] end
+    local pp=path:match('^(.*)|')
+    local parent=pp and keyword(pp)
+    local k={localIdentifier=path,getName=function()return path:match('[^|]+$')end,getParent=function()return parent end,getAttributes=function()return {}end}
+    index[path]=k;return k
+end
+local cat={getPath=function()return 'test' end,createKeyword=function(_,name,_,_,parent)return keyword(parent.localIdentifier..'|'..name)end}
+local function photo(r)
+    local raw={uuid='uuid'..r.id,pickStatus=1,colorNameForLabel='green',dateTimeOriginalISO8601=r.iso,keywords={}}
+    for path in (r.assigned or r.path):gmatch('[^\n]+') do table.insert(raw.keywords,keyword(path)) end
+    if r.old~='' then raw.gps=gps.decode(r.old) end
+    local props={classifiedBatch=r.batch,gpsStatus=r.gpsState,reviewStatus=r.state}
+    local p={localIdentifier=r.id,raw=raw,props=props}
+    function p:getRawMetadata(k)return self.raw[k] end
+    function p:getFormattedMetadata(k)if k=='fileName' then return r.file end return self.raw[k] end
+    function p:getPropertyForPlugin(_,k)return props[k] end
+    function p:setRawMetadata(k,v)raw[k]=v end
+    function p:setPropertyForPlugin(_,k,v)props[k]=v end
+    function p:addKeyword(k)table.insert(raw.keywords,k) end
+    function p:removeKeyword(k)for i,v in ipairs(raw.keywords)do if v==k then table.remove(raw.keywords,i);return end end end
+    if r.mode=='review' then
+        ledger.write(p,{{key=r.key,status='Open',category='Location',incorrect=r.remove,proposed=r.add,reason=r.reason},
+            {key='other',category='Species',reason='Other issue',status='Open',incorrect='',proposed=''}})
+    end
+    return p
+end
+local function check(r)
+    engine.validate(r)
+    local p=photo(r)
+    assert(engine.check(p,r))
+    local before=journal.capture(p)
+    engine.write(p,r,index,cat)
+    if r.mode=='review' then
+        local records=ledger.unpack(ledger.read(p))
+        assert(records[1].status=='Resolved' and records[2].status=='Open' and p.props.reviewStatus=='Review required')
+    end
+    assert(not engine.check(p,r),'Reapplied '..r.id)
+    local after=journal.capture(p)
+    journal.apply(p,journal.plan({before=before,after=after},index))
+    assert(journal.same(before,journal.capture(p)),'Restore failed '..r.id)
+end
+local function sample(mode)
+    local r={id='1',file='example.jpg',iso='2025-01-01',batch='a',path='~WHERE|Test|A',mode=mode,old='',label='Test',source='Test',gps='45.000000,-2.123456'}
+    if mode=='move' then r.target='~WHERE|Test|B' end
+    if mode=='repair' then r.old='36.000000,0.000000' end
+    if mode=='review' then r.key='loc';r.reason='Review';r.remove='~WHERE|Other';r.add='~WHERE|Test';r.gps=nil end
+    return r
+end
+for _,k in ipairs({'fill','repair','move','review'})do check(sample(k)) end
+local r=sample('fill')
+local p=photo(r)
+p.raw.gps={latitude=1,longitude=2};assert(not engine.check(p,r))
+p.raw.gps=nil;p.raw.pickStatus=0;assert(not engine.check(p,r))
+p.raw.pickStatus=1;p.props.classifiedBatch='b';assert(not engine.check(p,r))
+p.props.classifiedBatch='a';p.raw.dateTimeOriginalISO8601='2020';assert(not engine.check(p,r))
+p.raw.dateTimeOriginalISO8601=r.iso;p:addKeyword(keyword('~WHERE|Other'));assert(not engine.check(p,r))
+r.gps='95.000000,0.000000';assert(not pcall(engine.validate,r))
+local private=io.open(_PLUGIN.path..'/PrivateGeoPlan.lua','rb')
+if private then
+    private:close()
+    local rows=mod('PrivateGeoPlan')
+    local seen={}
+    for _,v in ipairs(rows)do assert(not seen[v.id]);seen[v.id]=true;check(v) end
+    print(#rows..' plan rows simulated including restore and retry')
+end
+print('Resolution tests passed')
+-- Run the menu with an isolated, synthetic plan and a real temporary journal.
+local tmp=os.tmpname()
+os.remove(tmp);assert(lfs.mkdir(tmp))
+local old=dofile
+local sampleRow=sample('fill')
+local target=photo(sampleRow)
+local entries={target}
+local answer='cancel'
+local message,cleanup,preview
+function dofile(path)
+    if path:match('/PrivateGeoPlan.lua$') then return {sampleRow} end
+    return old(path)
+end
+function cat:getAllPhotos()return entries end
+function cat:withWriteAccessDo(_,fn) fn();return 'executed' end
+sdk.LrApplication={activeCatalog=function()return cat end}
+sdk.LrUUID={generateUUID=function()return 'example' end}
+sdk.LrTasks={pcall=pcall,startAsyncTask=function(fn)fn()end,yield=function()end}
+sdk.LrFileUtils={exists=function(file)
+    if file:match('/PrivateGeoPlan.lua$') then return 'file' end
+    return lfs.attributes(file,'mode')
+end}
+sdk.LrBinding={makePropertyTable=function()return {}end}
+sdk.LrView={bind=function(v)return v end,osFactory=function()return setmetatable({},{__index=function()return function(_,v)return v end end})end}
+sdk.LrDialogs={presentModalDialog=function()return 'ok'end,runOpenPanel=function()return {tmp}end,
+    confirm=function()return answer end,message=function(_,m)message=m end}
+sdk.LrShell={revealInShell=function(path)preview=path end}
+sdk.LrFunctionContext={callWithContext=function(_,fn)
+    local ok,e=pcall(fn,{addCleanupHandler=function(_,c)cleanup=c end})
+    if cleanup then cleanup();cleanup=nil end
+    assert(ok,e)
+end}
+sdk.LrProgressScope=function()local function noop()end;return {setCancelable=noop,isCanceled=noop,setPortionComplete=noop,done=noop}end
+local function run()
+    message=nil;preview=nil
+    mod('ResolveGeo')
+    assert(preview,message);assert(os.remove(preview))
+end
+run();assert(not target.raw.gps and not message,message)
+answer='ok';run();assert(message:find('1 verified'),message)
+local jp=tmp..'/Recovery-example.journal'
+local rec=mod('RecoveryJournal').load(jp)[1]
+assert(rec.before.gps=='' and rec.after.gps==sampleRow.gps)
+run();assert(message:find('0 proposed'),message)
+journal.apply(target,journal.plan(rec,index))
+assert(journal.same(journal.capture(target),rec.before))
+for _,ext in ipairs({'','.after','.applied'})do assert(os.remove(jp..ext))end
+assert(lfs.rmdir(tmp))
+dofile=old
+print('Menu preview, cancellation, apply, journal reload, repeat and recovery passed')
