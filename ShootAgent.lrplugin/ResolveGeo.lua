@@ -28,11 +28,13 @@ local function run(ctx)
     end
     table.sort(groups)
     for _,key in ipairs(groups) do items[#items+1]={title=key..' ('..counts[key]..')',value=key} end
-    props.mode='fill';props.selected=false
+    props.mode='fill';props.selected=false;props.audit=true;props.single=true
     if Dialogs.presentModalDialog{title='Resolve geographic evidence',contents=f:column{bind_to_object=props,
+        f:static_text{title='Choose an operation or scroll down to a specific group.'},
         f:popup_menu{items=items,value=bind('mode'),width_in_chars=56},
         f:checkbox{title='Only explicitly selected photos',value=bind('selected')},
-        f:static_text{title='Unchecked scans the catalogue. Preview writes a private CSV only.'}},
+        f:checkbox{title='Read-only check (report all matches, no Apply button)',value=bind('audit')},
+        f:checkbox{title='Limit Apply to the first eligible photo',value=bind('single')}},
         actionVerb='Preview'}~='ok' then return end
     local dest=Dialogs.runOpenPanel{title='Choose private folder for preview and recovery files',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false}
     if not dest then return end
@@ -45,7 +47,7 @@ local function run(ctx)
     local path=Paths.child(dest[1],'GeoPreview-'..import('LrUUID').generateUUID()..'.csv')
     local stream=assert(io.open(path,'wb'))
     ctx:addCleanupHandler(function() if stream then stream:close() end end)
-    local header={'Status','PhotoID','Filename','Capture','Group','Source','OldGPS','NewGPS','CurrentPath','NewPath','ReviewKey','ReviewReason','Proposed','Obsolete','PhotoTitle'}
+    local header={'Status','PhotoID','Filename','Capture','Group','Source','OldGPS','NewGPS','CurrentPath','NewPath','ReviewKey','ReviewReason','Proposed','Obsolete','PhotoTitle','ActualGPS','ActualReference','ActualStatus','ActualEvidence'}
     assert(stream:write(csv(header,#header)))
     local targets,work={},{}
     local skipped=0
@@ -57,15 +59,22 @@ local function run(ctx)
         local p=photos[r.id]
         if (r.mode==props.mode or r.mode..' / '..r.label==props.mode) and (p or not props.selected) then
             local ok,why=engine.check(p,r)
+            local actual,assigned,status,evidence=engine.observed(p)
+            if ok and not props.audit and props.single and #work>0 then ok=nil;why='Outside single-photo test' end
             if ok then targets[#targets+1]=p;work[#work+1]=r else skipped=skipped+1 end
-            assert(stream:write(csv({ok and 'Proposed' or why,r.id,r.file,r.iso,r.label,r.source,r.old,r.gps or '',r.path,r.target or '',r.key or '',r.reason or '',r.add or '',r.remove or '',r.description or ''},#header)))
+            assert(stream:write(csv({ok and 'Proposed' or why,r.id,r.file,r.iso,r.label,r.source,r.old,r.gps or '',r.path,r.target or '',r.key or '',r.reason or '',r.add or '',r.remove or '',r.description or '',actual,assigned,status,evidence},#header)))
         end
     end
     assert(stream:close());stream=nil
     progress:done()
-    import('LrShell').revealInShell(path)
+    if props.audit or #work==0 then
+        Dialogs.message('Read-only geographic report',#work..' proposed. '..skipped..' skipped. No catalogue changes. Finder will show the CSV after OK.\n'..path,'info')
+        import('LrShell').revealInShell(path)
+        return
+    end
     local msg=#work..' proposed. '..skipped..' skipped. Review the CSV before applying. To use a subset cancel and rerun with selected photos.\n'..path
-    if #work==0 then Dialogs.message('No matching changes',msg,'info'); return end
+    Dialogs.message('Preview ready',msg..'\nFinder will show the CSV after OK. Return to Lightroom to apply or cancel.','info')
+    import('LrShell').revealInShell(path)
     local labels={fill='Assign approximate GPS to empty fields',move='Replace listed location keywords and fill listed GPS blanks',repair='Overwrite listed matching GPS with approximate positions',review='Close listed location issues based on current keyword assignments'}
     local label=labels[mode]
     if Dialogs.confirm(label..'?',msg..'\nKeep a catalogue backup. The CSV is a preview and edits to it are ignored.','Apply '..#work,'Cancel')~='ok' then return end
@@ -91,6 +100,8 @@ local function run(ctx)
                 if i%20==0 then saving:setPortionComplete(i,#work) end
             end
         end)
+        Tasks.yield()
+        for i,r in ipairs(work) do engine.verifyGPS(targets[i],r) end
     end)
     if not success and not attempted then error(problem) end
     if not success then
