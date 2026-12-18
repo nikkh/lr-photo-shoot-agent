@@ -11,14 +11,14 @@ local function where(path)
 end
 function M.validate(r)
     assert(r.id and r.file and r.iso and r.batch and where(r.path),'Incomplete photograph reference')
-    assert(r.mode=='fill' or r.mode=='repair' or r.mode=='move' or r.mode=='review','Invalid action')
+    assert(r.mode=='fill' or r.mode=='repair' or r.mode=='correct' or r.mode=='move' or r.mode=='review','Invalid action')
     if r.mode=='review' then
         assert(not r.gps and not r.target and r.key and where(r.add) and where(r.remove) and r.reason,'Invalid review')
     else
-        if r.mode=='move' then assert(where(r.target) and r.path~=r.target,'Invalid keyword move')
+        if r.mode=='move' or (r.mode=='correct' and r.target) then assert(where(r.target) and r.path~=r.target,'Invalid keyword move')
         else assert(not r.target and r.gps,'GPS only') end
         if r.gps then assert(gps.coordinate(gps.decode(r.gps))==r.gps and r.gps~='0.000000,0.000000','Invalid coordinate') end
-        if r.mode=='repair' then assert(gps.decode(r.old) and r.old~=r.gps,'Invalid repair')
+        if r.mode=='repair' or r.mode=='correct' then assert(r.gps and gps.decode(r.old) and r.old~=r.gps,'Invalid repair')
         else assert(r.old=='','Existing GPS protected') end
     end
 end
