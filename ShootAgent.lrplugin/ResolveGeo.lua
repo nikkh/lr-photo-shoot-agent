@@ -79,6 +79,10 @@ local function run(ctx)
     import('LrShell').revealInShell(path)
     local labels={fill='Assign approximate GPS to empty fields',move='Replace listed location keywords and fill listed GPS blanks',repair='Overwrite listed matching GPS with approximate positions',review='Close listed location issues based on current keyword assignments'}
     local label=labels[mode]
+    local paths=mode=='move' and engine.missing(previewIndex,work) or {}
+    if #paths>0 then
+        msg=msg..'\nApply creates '..#paths..' location keywords before updating photos. Empty keywords may remain after a failure or restore.'
+    end
     if Dialogs.confirm(label..'?',msg..'\nKeep a catalogue backup. The CSV is a preview and edits to it are ignored.','Apply '..#work,'Cancel')~='ok' then return end
     local saving=import('LrProgressScope'){title=label,functionContext=ctx}
     saving:setCancelable(false)
@@ -87,32 +91,44 @@ local function run(ctx)
     journalPath=journal.path
     local changed=0
     local attempted=false
+    local step='Preparing location keywords'
+    local function stage(s) step=s end
     local success,problem=Tasks.pcall(function()
+        engine.stage(cat,paths,function() recovery.verifyBefore(journal) end,stage)
+        step='Rechecking catalogue before photo changes'
         layout.gate(cat,label,function()
             recovery.verifyBefore(journal)
             local index=mode=='move' and engine.moveIndex(cat) or {}
             for i,r in ipairs(work) do
                 assert(engine.check(targets[i],r))
-                if r.target then engine.preflight(index,r) end
+                if r.target then
+                    engine.preflight(index,r)
+                    assert(index[r.target],'Location unavailable: '..r.target)
+                end
             end
             for i,r in ipairs(work) do
                 attempted=true
-                engine.write(targets[i],r,index,cat)
+                local prefix='Photo '..r.id..' ('..i..'/'..#work..') '
+                step=prefix..'checking eligibility'
+                engine.write(targets[i],r,index,cat,function(s) step=prefix..s end)
+                step=prefix..'finishing write'
                 changed=i
                 if i%20==0 then saving:setPortionComplete(i,#work) end
             end
         end)
         Tasks.yield()
         for i,r in ipairs(work) do
+            step='Verifying photo '..r.id
             engine.verifyMove(targets[i],r)
             engine.verifyGPS(targets[i],r)
         end
     end)
-    if not success and not attempted then error(problem) end
+    if not success then problem=step..' — '..tostring(problem) end
+    if not success and not attempted then error('No photos written. '..problem) end
     if not success then
         local any=false
         for _,e in ipairs(journal.records) do if not recovery.same(recovery.capture(e.photo),e.before) then any=true;break end end
-        if not any then error(problem) end
+        if not any then error('No tracked photo changes detected. '..problem) end
     end
     recovery.finish(journal)
     if not success then error('Check for partial changes. '..tostring(problem)) end
