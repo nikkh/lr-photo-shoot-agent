@@ -1,8 +1,8 @@
-# Shoot Agent 2.0 Preview 3
+# Shoot Agent 2.0 Preview 4
 
 Review decisions now asks a short question. Choose Show details to see the original warning and any recorded location evidence. A named estimate appears in the question only while the current coordinates match the saved estimate. Different questions stay in separate groups.
 
-This preview rebuilds the native photo view on navigation. You may see a brief redraw. The filename, large image and arrow beneath the thumbnail should always agree. Check this before continuing.
+Click the thumbnail image or its number to view that photo. Use the separate checkbox to mark it for a batch decision. Previous and Next switch photos in the open window. Switching groups or crossing a 50-photo boundary rebuilds the window to limit memory use. The filename, large image and arrow beneath the thumbnail should always agree. Check this before continuing.
 
 This macOS preview uses the existing catalogue metadata and plug-in identifier. Keep the previous installation in its own folder. Back up the catalogue, disable the old copy in Lightroom Classic Plug-in Manager and add the extracted ShootAgent.lrplugin. Enable only one copy at a time. To return to the earlier build, disable this one and re-enable the old copy. Switching versions does not undo decisions.
 

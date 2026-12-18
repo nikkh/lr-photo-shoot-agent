@@ -60,32 +60,46 @@ local frameNo,active,stopped=0,nil,nil
 local function inspect(d,id,n)
     local v=d.contents.bind_to_object
     local left=d.contents[2][1]
-    assert(left[1].photo==photos[id] and v.counter:find('test'..id..'.jpg',1,true))
+    local function visible(stack)
+        assert(stack.place=='overlapping')
+        local current
+        for _,view in ipairs(stack) do
+            if v[view.visible] then assert(not current);current=view end
+        end
+        return assert(current)
+    end
+    local strip=visible(left[3])
+    assert(not stopped and visible(left[1]).photo==photos[id] and v.counter:find('test'..id..'.jpg',1,true))
     assert(v.info:match('ISO 320$') and not v.info:find('ISO ISO'))
-    assert(#left[3]==n)
-    return v,left[3]
+    assert(#strip==n)
+    return v,strip
 end
 sdk.LrDialogs={message=function(_,m)error(m)end,stopModalWithResult=function(root,result)
     assert(root==active and not stopped);stopped=result
 end,presentModalDialog=function(d)
     active=d.contents;stopped=nil
     frameNo=frameNo+1
-    local v,strip=inspect(d,({1,5,6,5,8,1})[frameNo],({5,5,2,5,1,5})[frameNo])
     if frameNo==1 then
+        local v,strip=inspect(d,1,5)
         controls['Mark group']()
         v.mark2=false
         strip[5][1].mouse_down()
-    elseif frameNo==2 then controls.Next()
-    elseif frameNo==3 then
+        inspect(d,5,5)
+        controls.Next()
+        inspect(d,6,2)
+        strip[2][1].mouse_down() -- hidden strip
+        inspect(d,6,2)
         assert(v.mark6 and v.mark7)
         v.mark6=false;controls.Previous()
-    elseif frameNo==4 then
+        inspect(d,5,5)
         assert(not v.mark2 and v.total=='5 marked in this group')
         v.group=2
-    elseif frameNo==5 then
+    elseif frameNo==2 then
+        local v=inspect(d,8,1)
         assert(v.total=='0 marked in this group')
         v.group=1
     else
+        local v=inspect(d,1,5)
         assert(v.total=='5 marked in this group')
         v.action='resolve';return 'ok'
     end
@@ -102,27 +116,59 @@ function dofile(path)
     return real(path)
 end
 mod('VisualReview');assert(called)
--- Four photos, navigation to the fourth and back to the first, then one decision.
+-- Four photos, navigation to the fourth and back to the first, then Next and one decision.
 function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
 local step=0
 sdk.LrDialogs.presentModalDialog=function(d)
     active=d.contents;stopped=nil;step=step+1
-    local v,strip=inspect(d,step==2 and 4 or 1,4)
+    local v,strip=inspect(d,1,4)
     for i=1,4 do assert(strip[i][1].photo==photos[i])end
-    if step==3 then return 'ok' end
-    strip[step==1 and 4 or 1][1].mouse_down()
-    return assert(stopped)
+    assert(not v.previous and v.following)
+    for i=1,20 do
+        strip[4][1].mouse_down()
+        inspect(d,4,4)
+        assert(v.previous and not v.following and v.number4=='▶ 4')
+        strip[1][2][2].action()
+        inspect(d,1,4)
+    end
+    controls.Next()
+    inspect(d,2,4)
+    assert(v.total=='0 marked in this group')
+    return 'ok'
 end
 called=false
 function dofile(path)
     if path:match('/Review.lua$') then return {sharedEligible=function()return true end,run=function(mode,list)
-        assert(mode=='individual' and #list==1 and list[1]==photos[1]);called=true
+        assert(mode=='individual' and #list==1 and list[1]==photos[2]);called=true
     end} end
     return real(path)
 end
-mod('VisualReview');assert(called and step==3)
-print('Four-photo preview, thumbnail count, ISO and individual decision target passed')
+mod('VisualReview');assert(called and step==1)
+print('One dialog, repeated thumbnail clicks, number buttons, ISO and individual decision target passed')
 dofile=real
+local many={}
+for i=1,51 do many[i]=photo(i) end
+function cat:getTargetPhotos()return many end
+local block=0
+sdk.LrDialogs.presentModalDialog=function(d)
+    active=d.contents;stopped=nil;block=block+1
+    local v=d.contents.bind_to_object
+    if block==1 then
+        controls['Mark group']()
+        for i=2,50 do controls.Next();assert(not stopped and v['visible'..i]) end
+        controls.Next()
+    elseif block==2 then
+        assert(v.visible51 and v.mark51 and not v.following)
+        v.mark51=false
+        controls.Previous()
+    else
+        assert(block==3 and v.visible50 and v.total=='50 marked in this group')
+        return 'cancel'
+    end
+    return assert(stopped)
+end
+mod('VisualReview');assert(block==3)
+print('Large group boundary and marks passed')
 local copy=mod('ReviewCopy')
 local warning={key='gps-repeated-test',category='Metadata conflict',reason='Identical GPS coordinates occur across 999 photographs',incorrect='',proposed='',status='Open'}
 local pair={photo(31),photo(32)}
