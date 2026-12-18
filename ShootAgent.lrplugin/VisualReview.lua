@@ -53,6 +53,12 @@ local function run(ctx)
         end
         local r=g.issue
         local replacement=#g.items==1 and g.count==1 and copy.replacement(p,r)
+        local species=copy.species(p,r)
+        if species then
+            for _,item in ipairs(g.items) do
+                if not copy.species(item.photo,r) then species=nil;break end
+            end
+        end
         local quick=g.count==1 and copy.quickLocation(p,r)
         local simple=g.count==1 and not r.key:match('^legacy%-') and review.sharedEligible(r)
         local function decide(mode,scope)
@@ -79,7 +85,9 @@ local function run(ctx)
             data.change=quick and 'Confirming clears the warning immediately. GPS and keywords stay unchanged.'
                 or (g.count>1 and g.count..' questions for this photo. Review each one separately.'
                 or (simple and 'Check the keyword and photo count before confirming.' or copy.guidance(r)))
-            if replacement then
+            if species then
+                data.change='Keep closes this suggestion immediately. You can check any replacement before applying it.'
+            elseif replacement then
                 data.change='Use opens a preview before applying. Keep closes this warning without changing the photo.'
             elseif copy.isLocation(r) and not quick then
                 local _,context=copy.context(p,r)
@@ -118,7 +126,11 @@ local function run(ctx)
                     button(bind('markedTitle'),mode,'marked',third),
                     button('All '..#g.items..' photos',mode,'all',third)}}
         end
-        if replacement then
+        if species then
+            row('Keep '..species.old,'keepSpecies')
+            row('Replace with '..species.new..'…','useSpecies')
+            row('Specify different species…','chooseSpecies')
+        elseif replacement then
             actions[#actions+1]=button('Use '..replacement.new..'…','useLocation','one',panelWidth)
             actions[#actions+1]=button('Keep '..replacement.old,'keepLocation','one',panelWidth)
         elseif quick then
@@ -132,7 +144,7 @@ local function run(ctx)
         if copy.isLocation(r) then
             row('Specify different location…','location')
         end
-        if not replacement then
+        if not replacement and not species then
             actions[#actions+1]=f:row{spacing=gap,
                 button('Review individually…','individual','one',half),
                 button('Open in Lightroom','show','one',half)}
@@ -283,6 +295,10 @@ local function run(ctx)
         if mode~='skip' then
             local check=mode=='keepLocation' and r.incorrect or (mode=='resolve' and quick or nil)
             local done=review.runNow(mode,photos,snapshots,check,r.key)
+            if species and done and g.count>1 then
+                local fresh=model.group({p},issues,copy.question)[1]
+                if fresh then groups[group]=fresh;return {group=group,pos=1} end
+            end
             if mode=='individual' or (mode=='location' and scope=='one') or mode=='useLocation' then
                 local fresh=model.group({p},issues,copy.question)[1]
                 if fresh then

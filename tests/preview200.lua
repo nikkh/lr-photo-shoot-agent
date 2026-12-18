@@ -472,3 +472,33 @@ end
 mod('ProcessPhotos')
 assert(shown)
 print('Single classification workflow passed')
+local birds=keyword('bird',keyword('~Animals',keyword('~Living Things',keyword('~WHAT'))))
+lone.raw.keywords={keyword('Carrion Crow',birds)}
+lone.raw.keywords[1].getAttributes=function()return {}end
+local prefix='~WHAT|~Living Things|~Animals|bird|'
+local identification={key='species-identification',category='Identification',reason='Check',status='Open',
+    incorrect=prefix..'Carrion Crow',proposed=prefix..'Jackdaw'}
+ledger.write(lone,{identification})
+function cat:getTargetPhotos()return {lone}end
+local modes={'useSpecies','chooseSpecies','keepSpecies'}
+local selected=0
+function dofile(path)
+    if path:match('/Review.lua$') then return {sharedEligible=function()return false end,
+        runNow=function(mode,list,snapshots,check,key)
+            selected=selected+1
+            assert(mode==modes[selected] and key==identification.key and list[1]==lone)
+            return mode=='keepSpecies'
+        end} end
+    return real(path)
+end
+sdk.LrDialogs.presentModalDialog=function(d)
+    active=d.contents;stopped=nil
+    local buttons=d.contents[2][2][4]
+    assert(#buttons==3 and buttons[1].title=='Keep Carrion Crow' and buttons[2].title=='Replace with Jackdaw…')
+    assert(buttons[3].title=='Specify different species…')
+    buttons[({2,3,1})[selected+1]].action()
+    return assert(stopped)
+end
+mod('VisualReview');assert(selected==3)
+dofile=real
+print('Named species actions passed')

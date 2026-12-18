@@ -360,10 +360,27 @@ function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
                 return
             end
             if explicit then
-                assert(mode=='useLocation' or mode=='keepLocation' or mode=='location' or mode=='individual' or mode=='approve' or mode=='decline' or mode=='resolve','Invalid decision')
+                assert(mode=='keepSpecies' or mode=='useSpecies' or mode=='chooseSpecies' or mode=='useLocation' or mode=='keepLocation' or mode=='location' or mode=='individual' or mode=='approve' or mode=='decline' or mode=='resolve','Invalid decision')
                 for i,p in ipairs(explicit) do
                     assert(same(read(p),snapshots[i]),'Review changed. Reopen Review decisions.')
                 end
+            end
+            if mode=='keepSpecies' or mode=='useSpecies' or mode=='chooseSpecies' then
+                assert(explicit and #explicit>0 and issueKey,'Select photos for identification')
+                local entries={}
+                for i,p in ipairs(explicit) do
+                    local records=issues.load(p,snapshots[i])
+                    local chosen
+                    for _,issue in ipairs(records) do
+                        if issue.key==issueKey and issue.status=='Open' then
+                            assert(not chosen,'Ambiguous identification')
+                            chosen=issue
+                        end
+                    end
+                    assert(chosen,'Identification changed. Reopen Review decisions.')
+                    entries[i]={photo=p,original=snapshots[i],records=records,chosen=chosen}
+                end
+                return suggestions.species(catalog,entries,mode,read,same,writeGate,label)
             end
             local keep=mode=='keepLocation'
             if keep then

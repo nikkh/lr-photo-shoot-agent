@@ -173,7 +173,67 @@ function M.chooseLocation(catalog,p,issue,batch)
     end
     return picker.choose(p,issue,idx,allowed,assigned,batch and #batch)
 end
-function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,gate,label,batch)
+local function pickSpecies(idx,spec)
+    local V=import 'LrView'
+    local f,bind=V.osFactory(),V.bind
+    local search=dofile(Paths.child(_PLUGIN.path,'LocationPicker.lua'))
+    local items,known={},{}
+    for path in pairs(idx) do
+        local parent,name=path:match('^(.*)|([^|]+)$')
+        if parent==spec.parent and allowed(path) then
+            known[name:lower()]=path
+            if name~=spec.old then items[#items+1]={title=name,value=path} end
+        end
+    end
+    table.sort(items,function(a,b)return a.title:lower()<b.title:lower() end)
+    local target
+    import('LrFunctionContext').callWithContext('Choose species',function(ctx)
+        local v=import('LrBinding').makePropertyTable(ctx)
+        v.query=''
+        local function filter()
+            local rows,exact=search.matches(items,v.query)
+            local choice=exact or (#rows==1 and rows[1].value or '')
+            local name=v.query:match('^%s*(.-)%s*$')
+            if name~='' and not known[name:lower()] and not name:find('[|%c]') and name:sub(1,1)~='~' and #name<=100 then
+                rows[#rows+1]={title='Add “'..name..'” as a new keyword',value=spec.parent..'|'..name}
+            end
+            if choice=='' then table.insert(rows,1,{title='Choose a species',value=''}) end
+            v.results=rows;v.choice=choice
+        end
+        v:addObserver('query',filter);filter()
+        local content=f:column{bind_to_object=v,spacing=f:control_spacing(),
+            f:static_text{title='Replace '..spec.old..' under '..spec.parent:match('[^|]+$'),font='<system/bold>'},
+            f:static_text{title='Search existing names or type a new name and select Add in the list.',width=480,height_in_lines=2},
+            f:edit_field{value=bind('query'),immediate=true,width=480},
+            f:popup_menu{items=bind('results'),value=bind('choice'),width=480}}
+        while Dialogs.presentModalDialog{title='Specify different species',contents=content,actionVerb='Review change'}=='ok' do
+            for _,item in ipairs(v.results) do
+                if item.value~='' and item.value==v.choice then target=v.choice;return end
+            end
+            Dialogs.message('Choose a species','Select a name from the list first.','info')
+        end
+    end)
+    return target
+end
+function M.species(catalog,entries,mode,read,same,gate,label)
+    local first=entries[1]
+    local issue=first.chosen
+    local copy=dofile(Paths.child(_PLUGIN.path,'ReviewCopy.lua'))
+    local spec=assert(copy.species(first.photo,issue),'Species changed. Reopen Review decisions.')
+    for _,entry in ipairs(entries) do
+        local r=entry.chosen
+        assert(r.incorrect==issue.incorrect and r.proposed==issue.proposed and copy.species(entry.photo,r),'Different species decisions')
+    end
+    local keep=mode=='keepSpecies'
+    local target=keep and issue.incorrect or issue.proposed
+    if mode=='chooseSpecies' then
+        target=pickSpecies(index(catalog),spec)
+        if not target then return end
+    end
+    return M.apply(catalog,first.photo,first.original,first.records,issue,target,keep and '' or issue.incorrect,
+        read,same,gate,label,entries,mode)
+end
+function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,gate,label,batch,speciesMode)
     assert(allowed(proposal),'Invalid or protected proposed path')
     local idx=index(catalog)
     local old=incorrect~='' and assert(idx[incorrect],'Incorrect keyword missing') or nil
@@ -185,7 +245,9 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
     local photos,mixed={},{}
     local approximate=false
     local values,prior
-    assert(not batch or geo,'Only geographic corrections can be shared')
+    local keeping=speciesMode=='keepSpecies'
+    assert(not batch or geo or speciesMode,'Unsupported shared correction')
+    if keeping then assert(idx[proposal],'Current species missing') end
     for i,entry in ipairs(entries) do
         local photo=entry.photo
         photos[i]=photo
@@ -199,12 +261,15 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
         end
     end
     local function checkEntries(live)
-        local paths=batch and locationIndex(live)
+        local paths=batch and geo and locationIndex(live)
         for _,entry in ipairs(entries) do
             local photo=entry.photo
             assert(same(read(photo),entry.original),'Review changed')
             if geo then assert(location.same(location.read(photo),entry.prior),'Native location changed') end
-            if batch then assert(locationKeys(photo,paths)==entry.locations,'Location keywords changed') end
+            if keeping then
+                assert(live[proposal] and live[proposal].localIdentifier==idx[proposal].localIdentifier and assigned(photo,live[proposal]),'Current species changed')
+            end
+            if batch and geo then assert(locationKeys(photo,paths)==entry.locations,'Location keywords changed') end
             if old then assert(live[incorrect] and live[incorrect].localIdentifier==old.localIdentifier and assigned(photo,old),'Original assignment changed') end
         end
     end
@@ -252,6 +317,13 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
             end
         end)
         if not values then return end
+    elseif speciesMode then
+        if not keeping then
+            local oldName,newName=incorrect:match('[^|]+$'),proposal:match('[^|]+$')
+            local action=#missing>0 and 'Create and assign' or 'Use existing keyword'
+            local message=action..' — '..proposal:gsub('|',' › ')..'\n\nRemove '..oldName..' from '..#entries..(#entries==1 and ' photo.' or ' photos.')
+            if Dialogs.confirm('Replace '..oldName..' with '..newName..'?',message,'Replace','Cancel')~='ok' then return end
+        end
     elseif Dialogs.confirm(label..' — confirm edited proposal?',summary,'Apply','Cancel')~='ok' then return end
     local Files=import 'LrFileUtils'
     local prefs=import 'LrPrefs'.prefsForPlugin()
@@ -288,15 +360,15 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
         for _,entry in ipairs(entries) do
             local photo,issue=entry.photo,entry.chosen
             if old then photo:removeKeyword(old) end
-            if not assigned(photo,target) then photo:addKeyword(target) end
+            if not keeping and not assigned(photo,target) then photo:addKeyword(target) end
             if geo then
                 for _,k in ipairs(location.fields) do
                     if entry.prior[k]~=values[k] then photo:setRawMetadata(location.sdkKey(k),values[k]) end
                 end
             end
-            issue.status='Resolved'
+            issue.status=keeping and 'Declined' or 'Resolved'
             issue.decisionDate=os.date('%Y-%m-%d')
-            issue.resolutionEvidence=(issue.resolutionEvidence or '')..'\nHuman approved: '..proposal..'; removed: '..incorrect
+            issue.resolutionEvidence=(issue.resolutionEvidence or '')..(keeping and ('\nKept '..proposal) or ('\nHuman approved: '..proposal..'; removed: '..incorrect))
             issues.write(photo,entry.records)
         end
     end)

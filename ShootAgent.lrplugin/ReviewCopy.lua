@@ -97,6 +97,24 @@ function M.localityDefault(path,reason)
     if nation and ({England=true,Scotland=true,Wales=true,['Northern Ireland']=true})[nation]
         and name==candidate(reason or '') then return nation,name end
 end
+-- Only offer named replacements for a single, directly assigned species path.
+function M.species(p,r)
+    if r.status~='Open' or r.key:match('^legacy%-') or M.isLocation(r) then return end
+    if not (r.category=='Identification' or r.category=='Species identification' or r.category=='Species' or r.key:match('^species')) then return end
+    local parent,old=r.incorrect:match('^(.*)|([^|]+)$')
+    local target,new=r.proposed:match('^(.*)|([^|]+)$')
+    if not parent or target~=parent or old:lower()==new:lower() or (r.incorrect..r.proposed):find('[%c]') then return end
+    local family=parent:match('^~WHAT|~Living Things|([^|]+)')
+    if family~='~Animals' and family~='~Plants' and family~='~Fungi' then return end
+    if old:sub(1,1)=='~' or new:sub(1,1)=='~' then return end
+    for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
+        if k:getName()==old then
+            local path,cur=old,k:getParent()
+            while cur do path=cur:getName()..'|'..path;cur=cur:getParent() end
+            if path==r.incorrect then return {old=old,new=new,parent=parent} end
+        end
+    end
+end
 function M.quickLocation(p,r)
     if r.key:match('^gps%-repeated') and r.proposed=='' and r.incorrect=='' and location(p) then
         return M.question(p,r)

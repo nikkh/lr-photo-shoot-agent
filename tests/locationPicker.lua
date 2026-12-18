@@ -256,3 +256,88 @@ checkUK('Northern Ireland|Belfast','Northern Ireland','Belfast','')
 checkUK('England|Derbyshire','Derbyshire','','')
 checkUK('England|West Midlands|Walsall|Brownhills','West Midlands','Walsall','Brownhills')
 print('UK region, locality, same-name keyword identity and group writes passed')
+
+-- Species decisions use the same journal and write gate as location corrections.
+local what=keyword('~WHAT')
+local birds=keyword('bird',keyword('~Animals',keyword('~Living Things',what)))
+local crow=keyword('Carrion Crow',birds)
+local raven=keyword('Raven',birds)
+local birdPath='~WHAT|~Living Things|~Animals|bird|'
+local birdIssue={key='species-identification',category='Identification',status='Open',reason='Check at full resolution',
+    proposed=birdPath..'Jackdaw',incorrect=birdPath..'Carrion Crow'}
+function cat:getKeywords()return {root,what}end
+local newBird
+function cat:createKeyword(name,_,_,parent)
+    assert(name=='Jackdaw' and parent==birds and not newBird)
+    newBird=keyword(name,parent);return newBird
+end
+local function resetBird(photo)
+    photo.keywords={crow,aviemore}
+    ledger.write(photo,{birdIssue,extra})
+end
+local function birdDecision(action,list)
+    list=list or {p}
+    local snaps={}
+    for j,photo in ipairs(list) do snaps[j]=model.read(photo) end
+    return review.runNow(action,list,snaps,nil,birdIssue.key)
+end
+function p:removeKeyword(k)assert(k==crow);table.remove(self.keywords,1)end
+function dialogs.confirm()error('Unexpected confirmation')end
+resetBird(p)
+assert(birdDecision('keepSpecies'))
+assert(p.keywords[1]==crow and #p.keywords==2 and not newBird)
+local records=ledger.unpack(ledger.read(p))
+assert(records[1].status=='Declined' and records[2].status=='Open')
+resetBird(p)
+local confirm='cancel'
+function dialogs.confirm(title,msg)
+    assert(title=='Replace Carrion Crow with Jackdaw?' and msg:find('Create and assign'))
+    return confirm
+end
+assert(not birdDecision('useSpecies') and p.keywords[1]==crow and not newBird)
+confirm='ok'
+assert(birdDecision('useSpecies') and newBird and p.keywords[2]==newBird and p.keywords[1]==aviemore)
+assert(p.gps.latitude==1 and ledger.unpack(ledger.read(p))[2].status=='Open')
+resetBird(p)
+local picker='cancel'
+function dialogs.presentModalDialog(d)
+    assert(d.title=='Specify different species')
+    local v=d.contents.bind_to_object
+    v.query='rav';v.observers.query()
+    assert(v.choice==birdPath..'Raven')
+    return picker
+end
+assert(not birdDecision('chooseSpecies') and p.keywords[1]==crow)
+picker='ok'
+function dialogs.confirm(title,msg)
+    assert(title=='Replace Carrion Crow with Raven?' and msg:find('Use existing keyword'))
+    return 'ok'
+end
+resetBird(group[1]);resetBird(group[2])
+assert(birdDecision('chooseSpecies',{group[1],group[2]}))
+for i=1,2 do assert(group[i].keywords[2]==raven and group[i].keywords[1]==aviemore) end
+p.keywords={raven}
+assert(not pcall(birdDecision,'keepSpecies'))
+assert(not pcall(birdDecision,'useSpecies'))
+assert(ledger.unpack(ledger.read(p))[1].status=='Open')
+print('Species keep, replace, cancel, existing group replacement, stale assignment and issue isolation passed')
+resetBird(p)
+local chosenBird
+function cat:createKeyword(name,_,_,parent)
+    assert(parent==birds and name=='Rook')
+    chosenBird=keyword(name,parent)
+    return chosenBird
+end
+function dialogs.presentModalDialog(d)
+    local v=d.contents.bind_to_object
+    v.query='Rook';v.observers.query()
+    assert(v.choice=='' and v.results[2].value==birdPath..'Rook')
+    v.choice=v.results[2].value
+    return 'ok'
+end
+function dialogs.confirm(title,msg)
+    assert(title=='Replace Carrion Crow with Rook?' and msg:find('Create and assign'))
+    return 'ok'
+end
+assert(birdDecision('chooseSpecies') and chosenBird and p.keywords[2]==chosenBird)
+print('Explicit species creation in original branch passed')
