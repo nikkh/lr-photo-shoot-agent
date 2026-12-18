@@ -141,6 +141,10 @@ function M.suggest(catalog,p,r)
     if old and not assigned(p,idx[old]) then old=nil end
     return {proposed=new or '',incorrect=old or '',alreadyAssigned=new and idx[new] and assigned(p,idx[new]) or false}
 end
+function M.chooseLocation(catalog,p,issue)
+    local picker=dofile(Paths.child(_PLUGIN.path,'LocationPicker.lua'))
+    return picker.choose(p,issue,index(catalog),allowed,assigned)
+end
 function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,gate,label)
     assert(allowed(proposal),'Invalid or protected proposed path')
     local idx=index(catalog)
@@ -155,6 +159,7 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
     while not idx[q] do missing[#missing+1]=q; q=assert(q:match('^(.*)|[^|]+$'),'Managed root missing') end
     local summary='Assign: '..proposal..'\nRemove: '..(incorrect~='' and incorrect or '(none)')..'\nNew definitions: '..#missing
     if geo then
+        local picker=dofile(Paths.child(_PLUGIN.path,'LocationPicker.lua'))
         prior=location.read(p)
         local defaults=location.reviewDefaults(proposal,prior)
         local Views=import 'LrView'
@@ -166,14 +171,13 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
             for _,k in ipairs(location.fields) do props[k]=defaults[k] end
             local f=Views.osFactory()
             local rows={bind_to_object=props,spacing=f:control_spacing(),
-                f:static_text{title='Review proposed capture location. Edit if necessary. Blank clears a field. GPS is not changed.',width_in_chars=75},
-                f:static_text{title='Assign: '..proposal,width_in_chars=75},
-                f:static_text{title='Remove: '..(incorrect~='' and incorrect or '(none)'),width_in_chars=75},
-                f:static_text{title='New keyword definitions: '..#missing},
-                f:static_text{title='Defaults are inferred from the keyword hierarchy; confirm the geographic levels.'}}
+                f:static_text{title=p:getFormattedMetadata('fileName') or '',font='<system/bold>'},
+                f:static_text{title=(#missing>0 and 'Create and assign — ' or 'Assign — ')..picker.label(proposal),width_in_chars=75,height_in_lines=2},
+                f:static_text{title=incorrect~='' and 'Remove from photo — '..picker.label(incorrect) or 'Keep existing location keywords',width_in_chars=75,height_in_lines=2},
+                f:static_text{title='Check these fields. Blank fields will be cleared. GPS stays unchanged.',width_in_chars=75}}
             for _,k in ipairs(location.fields) do
                 rows[#rows+1]=f:static_text{title=labels[k]..' (current: '..(prior[k]~='' and prior[k] or '(blank)')..')',width_in_chars=75}
-                rows[#rows+1]=f:edit_field{value=Views.bind(k),width_in_chars=55}
+                rows[#rows+1]=f:edit_field{value=Views.bind(k),immediate=true,width_in_chars=55}
             end
             if Dialogs.presentModalDialog{title='Confirm geographic metadata',contents=f:column(rows),actionVerb='Apply'}=='ok' then
                 values={}
@@ -196,6 +200,7 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
         gate(catalog,'Create approved keyword definition',function()
             recovery.verifyBefore(journal)
             local live=index(catalog)
+            assert(same(read(p),original),'Review changed')
             assert(not live[path],'Keyword appeared since confirmation')
             local parent,name=path:match('^(.*)|([^|]+)$')
             local k=assert(live[parent],'Missing parent')
@@ -211,10 +216,11 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
         assert(same(read(p),original),'Review changed')
         local live=index(catalog)
         local target=assert(live[proposal],'Proposed keyword missing')
+        if idx[proposal] then assert(target.localIdentifier==idx[proposal].localIdentifier,'Selected keyword changed') end
+        if geo then assert(location.same(location.read(p),prior),'Native location changed') end
         if old then assert(live[incorrect] and live[incorrect].localIdentifier==old.localIdentifier and assigned(p,old),'Original assignment changed'); p:removeKeyword(old) end
         if not assigned(p,target) then p:addKeyword(target) end
         if geo then
-            assert(location.same(location.read(p),prior),'Native location changed')
             for _,k in ipairs(location.fields) do if prior[k]~=values[k] then p:setRawMetadata(location.sdkKey(k),values[k]) end end
         end
         chosen.status='Resolved'

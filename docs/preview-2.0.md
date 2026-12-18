@@ -1,4 +1,4 @@
-# Shoot Agent 2.0 Preview 8
+# Shoot Agent 2.0 Preview 9
 
 Review decisions now asks a short question. Choose Show details to see the original warning and any recorded location evidence. A named estimate appears in the question only while the current coordinates match the saved estimate. Different questions stay in separate groups.
 
@@ -9,6 +9,14 @@ After a decision the next outstanding question opens automatically. The window m
 Click the thumbnail image or its number to view that photo. Use the separate checkbox to mark it for a batch decision. Previous and Next switch photos in the open window. Switching groups or crossing a 50-photo boundary rebuilds the window to limit memory use. The filename, large image and arrow beneath the thumbnail should always agree. Check this before continuing.
 
 This macOS preview uses the existing catalogue metadata and plug-in identifier. Keep the previous installation in its own folder. Back up the catalogue, disable the old copy in Lightroom Classic Plug-in Manager and add the extracted ShootAgent.lrplugin. Enable only one copy at a time. To return to the earlier build, disable this one and re-enable the old copy. Switching versions does not undo decisions.
+
+## Choose a different location
+
+1. On a location question, choose **Specify different location…**. This affects the displayed photo only, even when several photos are marked.
+2. Type a place name or part of it. The list searches your current Lightroom location keywords. Add a county or country to narrow the results. If one match remains it is selected automatically.
+3. For a missing place, search for and select its parent. Tick **Add a new place under the selected location** and enter just the new name.
+4. Check which keyword will be removed from the photo. The picker preselects the flagged keyword only when it is still directly assigned.
+5. Choose **Review change**. Check the proposed keyword and all four Lightroom location fields. Blank fields will be cleared. **Apply** saves the change and resolves this question. GPS stays unchanged. Cancel returns to the review.
 
 ## First five minutes
 

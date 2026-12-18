@@ -364,6 +364,35 @@ assert(attempts==2)
 dofile=real
 function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
 print('Cancelled decision retains marks, remaining question shown individually')
+-- With both photos marked, location changes must target only the preview.
+pair[2].raw.gps.latitude=1
+function cat:getTargetPhotos()return pair end
+local picked=0
+function dofile(path)
+    if path:match('/Review.lua$') then return {sharedEligible=function()return false end,
+        runNow=function(mode,list,snapshots,quick,key)
+            assert(mode=='location' and #list==1 and list[1]==pair[2] and #snapshots==1)
+            assert(not quick and key==warning.key)
+            picked=picked+1
+        end} end
+    return real(path)
+end
+sdk.LrDialogs.presentModalDialog=function(d)
+    active=d.contents;stopped=nil
+    local v=d.contents.bind_to_object
+    if picked>0 then
+        assert(v.mark1 and v.mark2 and v.visible2)
+        return 'cancel'
+    end
+    controls['Mark group']()
+    controls.Next()
+    controls['Specify different location…']()
+    return assert(stopped)
+end
+mod('VisualReview');assert(picked==1)
+dofile=real
+function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
+print('Location picker targets the current photo only and retains marks on cancel')
 local noop=function()end
 sdk.LrProgressScope=function()return {setCancelable=noop,setPortionComplete=noop,isCanceled=function()return false end,done=noop}end
 sdk.LrDialogs.presentModalDialog=function(d)assert(d.contents.bind_to_object.report);return 'cancel'end
