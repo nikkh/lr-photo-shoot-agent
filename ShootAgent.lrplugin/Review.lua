@@ -109,8 +109,8 @@ local function cleanup(catalog,label)
     -- Verified success is silent.
 end
 local suggestions=dofile(Paths.child(_PLUGIN.path,'ReviewSuggestions.lua'))
-local function individual(catalog,label)
-    local selected=catalog:getTargetPhotos()
+local function individual(catalog,label,explicit)
+    local selected=explicit or catalog:getTargetPhotos()
     assert(#selected==1,'Select exactly one photograph for individual review')
     local p=selected[1]
     local original=read(p)
@@ -326,7 +326,7 @@ function M.sharedEligible(issue)
     if issue.key:match('^legacy%-') and (issue.category~='New keyword' or #lines(issue.reason)~=1) then return false end
     return pcall(validateTarget,issue.proposed)
 end
-function M.run(mode)
+function M.run(mode,explicit,snapshots)
     Tasks.startAsyncTask(function()
         local label='Photo Shoot Agent (version unavailable)'
         local ok,err=Tasks.pcall(function()
@@ -355,9 +355,15 @@ function M.run(mode)
                 catalog:setActiveSources({collection})
                 return
             end
-            if mode=='individual' then individual(catalog,label); return end
+            if explicit then
+                assert(mode=='individual' or mode=='approve' or mode=='decline' or mode=='resolve','Invalid decision')
+                for i,p in ipairs(explicit) do
+                    assert(same(read(p),snapshots[i]),'Review changed. Reopen Review decisions.')
+                end
+            end
+            if mode=='individual' then individual(catalog,label,explicit); return end
             if mode=='cleanup' then cleanup(catalog,label); return end
-            local selected=catalog:getTargetPhotos()
+            local selected=explicit or catalog:getTargetPhotos()
             assert(#selected>0,'Select photographs first')
             local records={}
             local shared

@@ -390,8 +390,8 @@ Tasks.startAsyncTask(function()
             prefs.batchRoot=chosen[1]
             prefs.lastBatchFolder=dir
             progress:done()
+            Dialogs.message(label..' — batch exported',exported..' previews; '..skipped..' skipped; '..optionalErrors..' optional metadata errors.\nFinder will select the ZIP after OK.\n'..archive,'info')
             Shell.revealInShell(archive)
-            Dialogs.message(label..' — batch exported',exported..' previews; '..skipped..' skipped; '..optionalErrors..' optional metadata errors.\nUpload the ZIP selected in Finder.\n'..archive,'info')
         end)
     end)
     if not ok then Dialogs.message(label..' — batch export failed',tostring(err),'critical') end
