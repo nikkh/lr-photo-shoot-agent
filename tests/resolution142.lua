@@ -13,9 +13,13 @@ local function keyword(path)
     local pp=path:match('^(.*)|')
     local parent=pp and keyword(pp)
     local k={localIdentifier=path,getName=function()return path:match('[^|]+$')end,getParent=function()return parent end,getAttributes=function()return {}end}
+    k.children={}
+    function k:getChildren() return self.children end
+    if parent then table.insert(parent.children,k) end
     index[path]=k;return k
 end
 local cat={getPath=function()return 'test' end,createKeyword=function(_,name,_,_,parent)return keyword(parent.localIdentifier..'|'..name)end}
+function cat:getKeywords() return {index['~WHERE']} end
 local function photo(r)
     local raw={uuid='uuid'..r.id,pickStatus=1,colorNameForLabel='green',dateTimeOriginalISO8601=r.iso,keywords={}}
     for path in (r.assigned or r.path):gmatch('[^\n]+') do table.insert(raw.keywords,keyword(path)) end
@@ -40,7 +44,10 @@ local function check(r)
     local p=photo(r)
     assert(engine.check(p,r))
     local before=journal.capture(p)
-    engine.write(p,r,index,cat)
+    local live=r.target and engine.moveIndex(cat) or {}
+    if r.target then engine.preflight(live,r) end
+    engine.write(p,r,live,cat)
+    engine.verifyMove(p,r)
     engine.verifyGPS(p,r)
     if r.mode=='review' then
         local records=ledger.unpack(ledger.read(p))
@@ -59,6 +66,25 @@ local function sample(mode)
     return r
 end
 for _,k in ipairs({'fill','repair','move','review'})do check(sample(k)) end
+assert(not journal.keywordIndex(cat)['~WHERE'])
+assert(not pcall(engine.moveIndex,{getKeywords=function()return {} end}))
+local root=index['~WHERE']
+assert(not pcall(engine.moveIndex,{getKeywords=function()return {root,root} end}))
+local move=sample('move')
+move.gps=nil
+check(move)
+local deferred=photo(move)
+local added,removed
+function deferred:addKeyword(k) added=k end
+function deferred:removeKeyword(k) removed=k end
+engine.write(deferred,move,engine.moveIndex(cat),cat)
+assert(not pcall(engine.verifyMove,deferred,move))
+assert(removed==index[move.path] and added==index[move.target])
+deferred.raw.keywords={added}
+engine.verifyMove(deferred,move)
+assert(deferred.props.gpsEvidence==move.target)
+move.target='~WHERE|~Unknown|Example'
+assert(not pcall(engine.preflight,engine.moveIndex(cat),move))
 local r=sample('fill')
 local p=photo(r)
 p.raw.gps={latitude=1,longitude=2};assert(not engine.check(p,r))

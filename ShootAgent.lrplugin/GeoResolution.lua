@@ -53,6 +53,28 @@ function M.check(p,r)
     if prop(p,'gpsAssigned')~='' or prop(p,'gpsStatus')=='Manually adjusted' then return nil,'Protected GPS history' end
     return true
 end
+-- The recovery index deliberately contains assignable paths only. The root
+-- is needed for traversal, never as an assignment or a recovery target.
+function M.moveIndex(cat)
+    local index=mod('RecoveryJournal').keywordIndex(cat)
+    for _,k in ipairs(cat:getKeywords()) do
+        if k:getName()=='~WHERE' then
+            assert(not index['~WHERE'],'Multiple ~WHERE roots. No location changes made.')
+            assert(k:getAttributes().keywordType~='person','Person keyword protected')
+            index['~WHERE']=k
+        end
+    end
+    assert(index['~WHERE'],'Cannot find the existing ~WHERE root. No location changes made.')
+    return index
+end
+function M.preflight(index,r)
+    assert(index[r.path],'Missing original location: '..r.path)
+    local path=''
+    for part in r.target:gmatch('[^|]+') do
+        path=path=='' and part or path..'|'..part
+        assert(index[path] or part:sub(1,1)~='~','Missing protected location group: '..path)
+    end
+end
 function M.write(p,r,index,cat)
     local records,why=M.check(p,r)
     assert(records,why)
@@ -72,10 +94,8 @@ function M.write(p,r,index,cat)
             parent=index[path]
             assert(parent:getAttributes().keywordType~='person','Person keyword protected')
         end
-        p:addKeyword(parent)
-        assert(geo.paths(p)[r.target],'Location addition failed')
-        p:removeKeyword(assert(index[r.path]))
-        assert(direct(p)==r.target,'Location verification failed')
+        assert(p:addKeyword(parent)~=false,'Location addition refused')
+        assert(p:removeKeyword(assert(index[r.path]))~=false,'Location removal refused')
     end
     if r.gps then
         p:setRawMetadata('gps',gps.decode(r.gps))
@@ -83,10 +103,11 @@ function M.write(p,r,index,cat)
         p:setPropertyForPlugin(_PLUGIN,'gpsStatus','Approximate GPS')
         p:setPropertyForPlugin(_PLUGIN,'gpsEvidence',r.label..' / '..r.source)
     elseif r.target then
-        local status,quality,path,ref=geo.candidate(p,geo.references(cat))
+        local path=r.target
+        local ref=geo.references(cat)[path]
+        local status=gps.status(nil,'','',path,false,ref)
         p:setPropertyForPlugin(_PLUGIN,'gpsStatus',status)
         p:setPropertyForPlugin(_PLUGIN,'gpsEvidence',path..(ref and ref.source and ' / '..ref.source or ''))
-        p:setPropertyForPlugin(_PLUGIN,'geoQuality',quality)
     end
 end
 function M.observed(p)
@@ -95,6 +116,13 @@ function M.observed(p)
     return gps.coordinate(raw) or (raw~=nil and 'Invalid' or ''),prop(p,'gpsAssigned'),prop(p,'gpsStatus'),prop(p,'gpsEvidence')
 end
 -- Only run after the catalogue write has returned.
+function M.verifyMove(p,r)
+    if not r.target then return end
+    local paths=geo.paths(p)
+    assert(paths[r.target] and not paths[r.path] and direct(p)==r.target,
+        'Location verification failed after write for photo '..r.id)
+    if not r.gps then assert(p:getRawMetadata('gps')==nil,'Unexpected GPS change for photo '..r.id) end
+end
 function M.verifyGPS(p,r)
     if not r.gps then return end
     local actual,assigned,status,evidence=M.observed(p)
