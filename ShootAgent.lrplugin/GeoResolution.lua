@@ -82,12 +82,26 @@ function M.write(p,r,index,cat)
         p:setPropertyForPlugin(_PLUGIN,'gpsAssigned',r.gps)
         p:setPropertyForPlugin(_PLUGIN,'gpsStatus','Approximate GPS')
         p:setPropertyForPlugin(_PLUGIN,'gpsEvidence',r.label..' / '..r.source)
-        assert(gps.coordinate(p:getRawMetadata('gps'))==r.gps and prop(p,'gpsAssigned')==r.gps and prop(p,'gpsStatus')=='Approximate GPS','GPS readback failed')
     elseif r.target then
         local status,quality,path,ref=geo.candidate(p,geo.references(cat))
         p:setPropertyForPlugin(_PLUGIN,'gpsStatus',status)
         p:setPropertyForPlugin(_PLUGIN,'gpsEvidence',path..(ref and ref.source and ' / '..ref.source or ''))
         p:setPropertyForPlugin(_PLUGIN,'geoQuality',quality)
     end
+end
+function M.observed(p)
+    if not p then return 'Unavailable','','','' end
+    local raw=p:getRawMetadata('gps')
+    return gps.coordinate(raw) or (raw~=nil and 'Invalid' or ''),prop(p,'gpsAssigned'),prop(p,'gpsStatus'),prop(p,'gpsEvidence')
+end
+-- Only run after the catalogue write has returned.
+function M.verifyGPS(p,r)
+    if not r.gps then return end
+    local actual,assigned,status,evidence=M.observed(p)
+    local prefix='Photo '..r.id..' after write: '
+    assert(actual==r.gps,prefix..'expected GPS '..r.gps..', found '..(actual=='' and 'empty' or actual))
+    assert(assigned==r.gps,prefix..'GPS reference mismatch: '..assigned)
+    assert(status=='Approximate GPS',prefix..'GPS status mismatch: '..status)
+    assert(evidence==r.label..' / '..r.source,prefix..'GPS evidence mismatch')
 end
 return M

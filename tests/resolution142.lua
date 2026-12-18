@@ -41,6 +41,7 @@ local function check(r)
     assert(engine.check(p,r))
     local before=journal.capture(p)
     engine.write(p,r,index,cat)
+    engine.verifyGPS(p,r)
     if r.mode=='review' then
         local records=ledger.unpack(ledger.read(p))
         assert(records[1].status=='Resolved' and records[2].status=='Open' and p.props.reviewStatus=='Review required')
@@ -81,11 +82,13 @@ os.remove(tmp);assert(lfs.mkdir(tmp))
 local old=dofile
 local sampleRow=sample('fill')
 local target=photo(sampleRow)
-local entries={target}
+local secondRow=sample('fill');secondRow.id='2'
+local second=photo(secondRow)
+local entries={target,second}
 local answer='cancel'
 local message,cleanup,preview
 function dofile(path)
-    if path:match('/PrivateGeoPlan.lua$') then return {sampleRow} end
+    if path:match('/PrivateGeoPlan.lua$') then return {sampleRow,secondRow} end
     return old(path)
 end
 function cat:getAllPhotos()return entries end
@@ -99,7 +102,8 @@ sdk.LrFileUtils={exists=function(file)
 end}
 sdk.LrBinding={makePropertyTable=function()return {}end}
 sdk.LrView={bind=function(v)return v end,osFactory=function()return setmetatable({},{__index=function()return function(_,v)return v end end})end}
-sdk.LrDialogs={presentModalDialog=function()return 'ok'end,runOpenPanel=function()return {tmp}end,
+local audit=true
+sdk.LrDialogs={presentModalDialog=function(d) d.contents.bind_to_object.audit=audit;return 'ok'end,runOpenPanel=function()return {tmp}end,
     confirm=function()return answer end,message=function(_,m)message=m end}
 sdk.LrShell={revealInShell=function(path)preview=path end}
 sdk.LrFunctionContext={callWithContext=function(_,fn)
@@ -113,14 +117,29 @@ local function run()
     mod('ResolveGeo')
     assert(preview,message);assert(os.remove(preview))
 end
-run();assert(not target.raw.gps and not message,message)
+run();assert(not target.raw.gps and message:find('2 proposed') and message:find('No catalogue changes'),message)
+audit=false
+run();assert(not target.raw.gps and message:find('Finder'),message)
+-- Raw GPS is invisible until the host returns from write access.
+local pending
+function target:setRawMetadata(k,v) assert(k=='gps');pending=v end
+function cat:withWriteAccessDo(_,fn) fn();target.raw.gps=pending;return 'executed' end
 answer='ok';run();assert(message:find('1 verified'),message)
+assert(not second.raw.gps and not second.props.gpsAssigned)
+entries={target}
 local jp=tmp..'/Recovery-example.journal'
 local rec=mod('RecoveryJournal').load(jp)[1]
 assert(rec.before.gps=='' and rec.after.gps==sampleRow.gps)
 run();assert(message:find('0 proposed'),message)
+target.setRawMetadata=nil
+function target:setRawMetadata(k,v) self.raw[k]=v end
 journal.apply(target,journal.plan(rec,index))
 assert(journal.same(journal.capture(target),rec.before))
+for _,ext in ipairs({'','.after','.applied'})do assert(os.remove(jp..ext))end
+pending=nil
+function target:setRawMetadata() end
+answer='ok';run();assert(message:find('expected GPS') and message:find('found empty'),message)
+assert(mod('RecoveryJournal').load(jp)[1].after.gps=='')
 for _,ext in ipairs({'','.after','.applied'})do assert(os.remove(jp..ext))end
 assert(lfs.rmdir(tmp))
 dofile=old
