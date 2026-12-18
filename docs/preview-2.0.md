@@ -1,4 +1,6 @@
-# Shoot Agent 2.0 Preview 2
+# Shoot Agent 2.0 Preview 3
+
+Review decisions now asks a short question. Choose Show details to see the original warning and any recorded location evidence. A named estimate appears in the question only while the current coordinates match the saved estimate. Different questions stay in separate groups.
 
 This preview rebuilds the native photo view on navigation. You may see a brief redraw. The filename, large image and arrow beneath the thumbnail should always agree. Check this before continuing.
 
@@ -8,7 +10,7 @@ This macOS preview uses the existing catalogue metadata and plug-in identifier. 
 
 1. In Library Grid, select an unlabelled photograph and a yellow or green photograph. Open Library → Plug-in Extras → Process photographs. Choose Get editing advice and critique. Save to a private folder.
 2. After OK, Finder selects the feedback ZIP. Upload just that ZIP in chat and ask for the feedback described in Instructions.txt. Local-index.csv beside it maps the numbered JPEGs to Lightroom names. The images themselves may be private. The ZIP includes rendered previews, labels and the instructions. It omits the local index and catalogue keyword hierarchy.
-3. Select a handful of photos in Outstanding Issues and open Review decisions. Check whether the large preview, EXIF, title, keywords, ratings and reason match as you click thumbnails. Previous and Next move within the group. Use the top list to switch groups. Close leaves decisions unchanged.
+3. Select a handful of photos in Outstanding Issues and open Review decisions. Check whether the large preview, EXIF, title, keywords, ratings and question match as you click thumbnails. Previous and Next move within the group. Use the top list to switch groups. Close leaves decisions unchanged.
 4. For one shared issue, try Mark group and uncheck an exception. This marks the entire group across pages. Choose a group action explicitly. Continue opens the existing decision flow. Check the count before confirming. Use manual resolution only when the issue is already corrected. The command can change review records. Shared keyword approval may add a keyword. Closing before confirmation leaves the catalogue unchanged.
 5. Open Shoot dashboard for the selected shoot. Portfolio dashboard summarises picked green stills by project and capture year. A photo in two projects counts once in the overall total. Rating percentages omit unassessed photos. A high rating does not confer portfolio membership.
 

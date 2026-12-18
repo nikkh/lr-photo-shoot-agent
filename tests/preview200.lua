@@ -123,6 +123,41 @@ end
 mod('VisualReview');assert(called and step==3)
 print('Four-photo preview, thumbnail count, ISO and individual decision target passed')
 dofile=real
+local copy=mod('ReviewCopy')
+local warning={key='gps-repeated-test',category='Metadata conflict',reason='Identical GPS coordinates occur across 999 photographs',incorrect='',proposed='',status='Open'}
+local pair={photo(31),photo(32)}
+local city=keyword('Exampletown',keyword('~WHERE'))
+function city:getAttributes()return {}end
+for _,p in ipairs(pair) do
+    ledger.write(p,{warning})
+    p.raw.keywords={city}
+    p.raw.gps={latitude=1,longitude=2}
+    p.props.gpsAssigned='1.000000,2.000000'
+    p.props.gpsStatus='Approximate GPS'
+    p.props.gpsEvidence='Town Park / obsolete source'
+end
+assert(#model.group(pair,ledger,copy.question)==1)
+pair[2].raw.gps.latitude=3
+assert(#model.group(pair,ledger,copy.question)==2)
+assert(not copy.question(pair[2],warning):find('Town Park'))
+assert(copy.question(pair[1],issue('bird')):find('Test'))
+local oldDialog,oldMessage=sdk.LrDialogs.presentModalDialog,sdk.LrDialogs.message
+local seen=false
+function cat:getTargetPhotos()return pair end
+sdk.LrDialogs.presentModalDialog=function(d)
+    local v=d.contents.bind_to_object
+    assert(v.reason=='Was this photo taken at Town Park, Exampletown?')
+    for _,item in ipairs(d.contents[1].items)do assert(not item.title:find('999'))end
+    assert(not (v.reason..v.change..v.metadata):find('obsolete'))
+    sdk.LrDialogs.message=function(_,body)assert(body:find('999'));seen=true end
+    controls['Show details']()
+    return 'cancel'
+end
+mod('VisualReview')
+assert(seen and ledger.read(pair[1]):find('999'))
+sdk.LrDialogs.presentModalDialog,sdk.LrDialogs.message=oldDialog,oldMessage
+function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
+print('Plain questions, optional history, changed GPS and group separation passed')
 local noop=function()end
 sdk.LrProgressScope=function()return {setCancelable=noop,setPortionComplete=noop,isCanceled=function()return false end,done=noop}end
 sdk.LrDialogs.presentModalDialog=function(d)assert(d.contents.bind_to_object.report);return 'cancel'end

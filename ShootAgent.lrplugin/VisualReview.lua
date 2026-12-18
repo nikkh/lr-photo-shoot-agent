@@ -6,7 +6,8 @@ local function run(ctx)
     local cat=import('LrApplication').activeCatalog()
     local model,issues,review=mod('StudioModel'),mod('ReviewIssues'),mod('Review')
     local selected=cat:getTargetPhoto() and cat:getTargetPhotos() or {}
-    local groups=model.group(selected,issues)
+    local copy=mod('ReviewCopy')
+    local groups=model.group(selected,issues,copy.question)
     if #groups==0 then
         if D.confirm('No open decisions in this selection','Open the outstanding review collection and select the photographs you want to compare.','Open queue','Cancel')=='ok' then review.run('queue') end
         return
@@ -15,13 +16,13 @@ local function run(ctx)
     local bind=V.bind
     local items={}
     for i,g in ipairs(groups) do
-        local summary=(g.issue.reason or ''):gsub('[%c]',' ')
+        local summary=copy.question(g.items[1].photo,g.issue):gsub('[%c]',' ')
         if #summary>62 then
             local n=62
             while n>0 and summary:byte(n+1)>=128 and summary:byte(n+1)<192 do n=n-1 end
             summary=summary:sub(1,n)..'…'
         end
-        items[i]={title='Group '..i..'  ·  '..#g.items..(#g.items==1 and ' photo' or ' photos')..'  ·  '..g.issue.category..'  ·  '..summary,value=i}
+        items[i]={title='Group '..i..'  ·  '..#g.items..(#g.items==1 and ' photo' or ' photos')..'  ·  '..summary,value=i}
     end
     -- A native image view owns exactly one LrPhoto for its whole lifetime.
     -- Navigation builds a fresh frame. Old callbacks cannot retarget a decision.
@@ -53,20 +54,11 @@ local function run(ctx)
             if k:getAttributes().keywordType~='person' then keys[#keys+1]=k:getName() end
         end
         table.sort(keys)
-        local gps=p:getRawMetadata('gps')
-        local coord=gps and string.format('%.5f, %.5f',gps.latitude,gps.longitude) or 'No GPS'
-        props.metadata=(p:getRawMetadata('dateTimeOriginalISO8601') or ''):sub(1,10)..'   '..fmt('title')..'\n'..coord..'   '..prop('gpsStatus')..'\n'..table.concat(keys,', ')
+        props.metadata=(p:getRawMetadata('dateTimeOriginalISO8601') or ''):sub(1,10)..'   '..fmt('title')..'\n'..table.concat(keys,', ')
         local r=g.issue
-        props.reason=r.reason
-        props.change=(r.incorrect~='' and 'Flagged keyword — '..r.incorrect or 'No keyword removal proposed')..'\n'..
-            (r.proposed~='' and 'Suggested — '..r.proposed or 'No automatic replacement. Check the current metadata.')..
-            (g.count>1 and '\n'..g.count..' open issues. Choose one in the next window.' or '')
-        props.rating='Lightroom '..(p:getRawMetadata('rating') or 0)..'/5   ·   AI '..(prop('aiRating')~='' and prop('aiRating')..'/5' or 'unrated')..'   ·   '..model.stage(p)
-        local evidence=prop('gpsEvidence')
-        if r.key:match('^gps%-repeated') and prop('gpsStatus')=='Approximate GPS' and evidence~='' then
-            props.reason='Earlier warning — '..r.reason
-            props.change='Current estimate — '..evidence..'\nCheck the location. Resolving the warning keeps the GPS and keywords.'
-        end
+        props.reason=copy.question(p,r)
+        props.change=copy.guidance(r)..(g.count>1 and '\n'..g.count..' open issues. Choose one in the next window.' or '')
+        props.rating='Lightroom '..(p:getRawMetadata('rating') or 0)..'/5   ·   AI '..(prop('aiRating')~='' and prop('aiRating')..'/5' or 'unrated')
         recount()
         props.actions={{title='Review current photo and choose an action',value='individual'},{title='Open current photo in Lightroom',value='show'}}
         if #g.items>1 then
@@ -76,7 +68,7 @@ local function run(ctx)
                 options[#options+1]={title='Approve shared keyword for marked photos',value='approve'}
                 options[#options+1]={title='Decline shared keyword for marked photos',value='decline'}
             end
-            options[#options+1]={title='Mark checked issues already resolved, no keyword edits',value='resolve'}
+            options[#options+1]={title='Mark as resolved for marked photos',value='resolve'}
             props.actions=options
         end
         props.action='individual'
@@ -118,11 +110,14 @@ local function run(ctx)
                     f:row{f:push_button{title='Mark group',action=function()mark(true)end},f:push_button{title='Clear marks',action=function()mark(false)end},
                         f:static_text{title=bind('total'),width=215}}},
                 f:column{spacing=6,
-                    f:static_text{title='Reason recorded at review time',font='<system/bold>'},line('reason',6),
-                    f:static_text{title='Proposed change',font='<system/bold>'},line('change',4),
+                    f:static_text{title=bind('reason'),font='<system/bold>',width=372,height_in_lines=3},
+                    line('change',4),
+                    f:push_button{title='Show details',action=function()
+                        D.message(fmt('fileName'),copy.details(p,r),'info')
+                    end},
                     f:static_text{title='Current photograph',font='<system/bold>'},line('info',2),line('rating',1),line('metadata',5),
                     f:popup_menu{items=bind('actions'),value=bind('action'),width=370},
-                    f:static_text{title='Continue to inspect the decision. Close leaves all issues open.',width=370,height_in_lines=2}}}
+                    f:static_text{title='Continue to review your choice. Close leaves everything unchanged.',width=370,height_in_lines=2}}}
         }
         props:addObserver('group',function()
             if props.group~=group then navigate(props.group,1) end
