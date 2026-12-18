@@ -115,6 +115,7 @@ local function individual(catalog,label,explicit)
     local p=selected[1]
     local original=read(p)
     local records=issues.load(p,original)
+    local copy=dofile(Paths.child(_PLUGIN.path,'ReviewCopy.lua'))
     local items,byKey={},{}
     local order=dofile(Paths.child(_PLUGIN.path,'ReviewOrder.lua'))
     for _,r in ipairs(order.open(records,original.classifiedBatch)) do
@@ -151,8 +152,7 @@ local function individual(catalog,label,explicit)
             local suggestion=suggestions.suggest(catalog,p,r)
             props.proposal=suggestion.proposed
             props.incorrect=suggestion.incorrect
-            props.detail=r.reason..'\n\nProposed keyword: '..(props.proposal~='' and props.proposal or '(none)')..
-                '\nIncorrect keyword: '..(props.incorrect~='' and props.incorrect or '(none)')
+            props.detail=copy.question(p,r)..'\n\n'..copy.guidance(r)
             if suggestion.alreadyAssigned then props.detail=props.detail..'\nSuggested keyword already directly assigned; confirm to close the issue without a duplicate assignment.' end
             if suggestion.notice and suggestion.notice~='' then props.detail=props.detail..'\n'..suggestion.notice end
             props.decision=(props.proposal~='' or suggestion.requiresEdit) and 'Edited' or 'Resolved'
@@ -166,6 +166,9 @@ local function individual(catalog,label,explicit)
                 f:static_text{title=p:getFormattedMetadata('fileName') or ''},
                 f:popup_menu{items=items,value=Views.bind('key'),width_in_chars=55},
                 f:static_text{title=Views.bind('detail'),width_in_chars=65,height_in_lines=10},
+                f:push_button{title='Show details',action=function()
+                    Dialogs.message(p:getFormattedMetadata('fileName') or 'Review',copy.details(p,byKey[props.key]),'info')
+                end},
                 f:static_text{title='Proposed keyword path (editable):'},
                 f:edit_field{value=Views.bind('proposal'),width_in_chars=65},
                 f:static_text{title='Remove existing keyword path (optional):'},
@@ -221,7 +224,7 @@ local function individual(catalog,label,explicit)
     local old,new,oldId,newId
     local create=false
     local oldAssigned,newAssigned=false,false
-    local summary=decision..': '..chosen.category..'\n\n'..chosen.reason
+    local summary=decision..': '..chosen.category..'\n\n'..copy.question(p,chosen)
     if decision=='Approved' then
         validateTarget(chosen.proposed)
         new=lookup(catalog,chosen.proposed)

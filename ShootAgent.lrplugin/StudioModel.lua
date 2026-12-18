@@ -15,7 +15,7 @@ function M.read(p)
     end
     return t
 end
-function M.group(photos,issues)
+function M.group(photos,issues,question)
     local groups,index={},{}
     for _,p in ipairs(photos) do
         local t=M.read(p)
@@ -31,6 +31,8 @@ function M.group(photos,issues)
                 if #open==1 and not r.key:match('^legacy%-') then
                     key='group/'..issues.pack{{key=r.key,category=r.category,reason=r.reason,proposed=r.proposed,incorrect=r.incorrect}}
                 end
+                -- Never offer a shared decision for different current questions.
+                if question then key=key..'\0'..question(p,r) end
                 local g=index[key]
                 if not g then
                     g={items={},issue=r,count=#open}
