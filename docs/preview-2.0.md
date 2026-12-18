@@ -1,6 +1,6 @@
-# Shoot Agent 2.0 Preview 9
+# Shoot Agent 2.0 Preview 10
 
-Review decisions now asks a short question. Choose Show details to see the original warning and any recorded location evidence. A named estimate appears in the question only while the current coordinates match the saved estimate. Different questions stay in separate groups.
+Review decisions now asks a short question. Choose Show details to see the original warning and any recorded location evidence. The review shows assigned place keywords and any separate Lightroom location. An earlier GPS suggestion is a clue from the saved review, not a live map lookup. Keep current location closes the warning without editing the location. Different questions stay in separate groups.
 
 Each action has its own heading. Choose This photo, Marked (with the current count) or All photos beneath it. A single photo has one button per action. **All includes unmarked photos.** For a confirmed location estimate with only one warning, Confirm location immediately clears that warning and leaves GPS and keywords unchanged. Open in Lightroom selects the current photo for manual correction and ends the session. Keyword approvals and declines still ask for confirmation.
 
@@ -13,7 +13,7 @@ This macOS preview uses the existing catalogue metadata and plug-in identifier. 
 ## Choose a different location
 
 1. On a location question, choose **Specify different location…**. This affects the displayed photo only, even when several photos are marked.
-2. Type a place name or part of it. The list searches your current Lightroom location keywords. Add a county or country to narrow the results. If one match remains it is selected automatically.
+2. Type a place name or part of it. The list searches your current Lightroom location keywords. Add a county or country to narrow the results. Exact place names appear above places within them. A unique exact match or a single result is selected automatically. Check the choice before applying.
 3. For a missing place, search for and select its parent. Tick **Add a new place under the selected location** and enter just the new name.
 4. Check which keyword will be removed from the photo. The picker preselects the flagged keyword only when it is still directly assigned.
 5. Choose **Review change**. Check the proposed keyword and all four Lightroom location fields. Blank fields will be cleared. **Apply** saves the change and resolves this question. GPS stays unchanged. Cancel returns to the review.

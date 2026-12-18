@@ -251,6 +251,23 @@ pair[2].raw.gps.latitude=3
 assert(#model.group(pair,ledger,copy.question)==2)
 assert(not copy.question(pair[2],warning):find('Town Park'))
 assert(copy.question(pair[1],issue('bird')):find('Test'))
+local conflict={key='location-conflict',category='Metadata conflict',proposed='',incorrect='',
+    reason='Existing capture location Exampletown conflicts with GPS locality candidate River End; check locality.'}
+local sample=photo(101)
+sample.raw.keywords={city}
+sample.raw.gps={latitude=1,longitude=2}
+assert(copy.question(sample,conflict)=='Was this photo taken in Exampletown?')
+local _,context=copy.context(sample,conflict)
+assert(context:find('Keyword — Exampletown') and context:find('Earlier GPS suggestion — River End'))
+sample.props.gpsStatus='Manually adjusted'
+assert(not select(2,copy.context(sample,conflict)):find('River End'))
+sample.raw.keywords={}
+assert(copy.question(sample,conflict):find('GPS recorded'))
+sample.raw.gps=nil
+assert(copy.question(sample,conflict):find('No location recorded'))
+function sample:getFormattedMetadata(k) if k=='city' then return 'South Bay' end end
+assert(copy.question(sample,conflict):find('South Bay'))
+print('Named location, GPS hint, manual adjustments and missing location cases passed')
 local oldDialog,oldMessage=sdk.LrDialogs.presentModalDialog,sdk.LrDialogs.message
 local seen=false
 function cat:getTargetPhotos()return pair end

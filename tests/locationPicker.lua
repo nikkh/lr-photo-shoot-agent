@@ -77,6 +77,10 @@ function dialogs.presentModalDialog(d)
         assert(v.old==r.incorrect)
         local function search(q)v.query=q;v.observers.query()end
         search('Other');assert(v.choice=='' and #v.results==1)
+        search('South County')
+        assert(v.choice==base..'South County' and v.results[1].value==v.choice and #v.results==3)
+        search('south c')
+        assert(v.results[2].value==base..'South County')
         search('Port');assert(v.choice=='' and #v.results==3)
         search('nOrTh  PORT');assert(v.choice==base..'North County|Port')
         if mode=='cancel' then return 'cancel' end

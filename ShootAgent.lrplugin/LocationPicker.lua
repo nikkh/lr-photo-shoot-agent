@@ -11,16 +11,25 @@ end
 function M.matches(places,query)
     local terms={}
     for word in trim(query):lower():gmatch('%S+') do terms[#terms+1]=word end
-    local items={}
+    local exact,direct,descendants={},{},{}
+    local name=trim(query):lower()
     for _,item in ipairs(places) do
         local include=true
         local label=item.title:lower()
         for _,word in ipairs(terms) do
             if not label:find(word,1,true) then include=false;break end
         end
-        if include then items[#items+1]=item end
+        if include then
+            local leaf=item.value:match('[^|]+$'):lower()
+            local bucket=leaf==name and exact or (leaf:find(name,1,true) and direct or descendants)
+            bucket[#bucket+1]=item
+        end
     end
-    return items
+    local selected=#exact==1 and exact[1].value or nil
+    for _,bucket in ipairs({direct,descendants}) do
+        for _,item in ipairs(bucket) do exact[#exact+1]=item end
+    end
+    return exact,selected
 end
 function M.choose(p,issue,index,allowed,assigned)
     local places,current,known={},{},{}
@@ -53,10 +62,10 @@ function M.choose(p,issue,index,allowed,assigned)
         props.old=old
         table.insert(current,1,{title='Keep existing location keywords',value=''})
         local function filter()
-            local results=M.matches(places,props.query)
+            local results,exact=M.matches(places,props.query)
             local n=#results
-            local choice=n==1 and results[1].value or ''
-            if n~=1 then
+            local choice=exact or (n==1 and results[1].value or '')
+            if n~=1 and not exact then
                 table.insert(results,1,{title=n==0 and 'No matches — try a different search' or 'Choose from '..n..' locations',value=''})
             end
             props.results=results
