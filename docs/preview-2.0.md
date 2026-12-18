@@ -1,4 +1,6 @@
-# Shoot Agent 2.0 Preview 15
+# Shoot Agent 2.0 Preview 16
+
+Location confirmation shows the keyword path from country to place. Selecting **United Kingdom › Scotland › Aviemore** fills Country with United Kingdom, State / Province with Scotland and City / Locality with Aviemore. Wales and Northern Ireland follow the same pattern. English county paths keep the county as State / Province. Editing the Lightroom fields leaves the selected keyword path intact. Installing this version leaves previous decisions unchanged.
 
 Only eligible yellow photos advance to green. Unlabelled photos keep their current label and receive composition advice. Blue, purple, custom and rejected photos keep their labels and any existing guidance. For Preview 13 and 14 exports that grouped unlabelled photos with other labels, the importer checks the live photo before applying any supplied crop advice.
 

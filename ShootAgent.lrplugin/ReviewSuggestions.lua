@@ -214,7 +214,9 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
     while not idx[q] do missing[#missing+1]=q; q=assert(q:match('^(.*)|[^|]+$'),'Managed root missing') end
     local summary='Assign: '..proposal..'\nRemove: '..(incorrect~='' and incorrect or '(none)')..'\nNew definitions: '..#missing
     if geo then
-        local picker=dofile(Paths.child(_PLUGIN.path,'LocationPicker.lua'))
+        local function hierarchy(path)
+            return (path:gsub('^~WHERE|',''):gsub('|','  ›  '))
+        end
         local defaults=location.reviewDefaults(proposal,next(mixed) and {} or prior)
         -- A short UK hierarchy can end in a locality rather than a county.
         local copy=dofile(Paths.child(_PLUGIN.path,'ReviewCopy.lua'))
@@ -234,9 +236,9 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
             local f=Views.osFactory()
             local rows={bind_to_object=props,spacing=f:control_spacing(),
                 f:static_text{title=batch and ('Apply one location to '..#photos..' photos') or p:getFormattedMetadata('fileName') or '',font='<system/bold>'},
-                f:static_text{title=(#missing>0 and 'Create and assign — ' or 'Assign — ')..picker.label(proposal),width_in_chars=75,height_in_lines=2},
-                f:static_text{title=incorrect~='' and (batch and 'Remove from each photo — ' or 'Remove from photo — ')..picker.label(incorrect) or 'Keep existing location keywords',width_in_chars=75,height_in_lines=2},
-                f:static_text{title='Check these fields. Blank fields will be cleared. GPS stays unchanged.',width_in_chars=75}}
+                f:static_text{title=(#missing>0 and 'Create and assign — ' or 'Use existing keyword — ')..hierarchy(proposal),width_in_chars=75,height_in_lines=2},
+                f:static_text{title=incorrect~='' and (batch and 'Remove from each photo — ' or 'Remove from photo — ')..hierarchy(incorrect) or 'Keep existing location keywords',width_in_chars=75,height_in_lines=2},
+                f:static_text{title='These fields won’t change the keyword path. Blanks clear fields. GPS stays unchanged.',width_in_chars=75,height_in_lines=2}}
             if approximate then
                 rows[#rows+1]=f:static_text{title='An approximate GPS pin may still point to the previous location.',width_in_chars=75}
             end

@@ -209,3 +209,50 @@ for i,photo in ipairs(group) do
     assert(ledger.unpack(ledger.read(photo))[1].status=='Resolved')
 end
 print('Five-photo location replacement, subset, GPS, cancellation, mixed and stale checks passed')
+
+-- A manual choice has no GPS candidate text. Keep the selected keyword identity
+-- even if a same-named place also exists directly under the UK root.
+local uk=keyword('United Kingdom',root)
+local scotland=keyword('Scotland',uk)
+local aviemore=keyword('Aviemore',scotland)
+keyword('Aviemore',uk)
+local path='~WHERE|United Kingdom|Scotland|Aviemore'
+local originalCreated=created
+local function confirmUK(d)
+    local v=d.contents.bind_to_object
+    if d.title=='Specify different location' then
+        v.query='Scotland Aviemore';v.observers.query()
+        assert(v.choice==path)
+        return 'ok'
+    end
+    assert(d.title=='Confirm geographic metadata')
+    assert(v.country=='United Kingdom' and v.state=='Scotland' and v.city=='Aviemore' and v.location=='','Incorrect UK defaults')
+    return 'ok'
+end
+dialogs.presentModalDialog=confirmUK
+reset()
+p.country='United Kingdom';p.stateProvince='Aviemore';p.city='';p.location='Old detail'
+run()
+assert(p.keywords[1]==aviemore and p.stateProvince=='Scotland' and p.city=='Aviemore' and p.location=='')
+for _,photo in ipairs(group) do
+    photo.keywords={old}
+    ledger.write(photo,{groupIssue})
+end
+assert(batch(group))
+for i,photo in ipairs(group) do
+    assert(#photo.keywords==1 and photo.keywords[1]==aviemore)
+    assert(photo.country=='United Kingdom' and photo.stateProvince=='Scotland' and photo.city=='Aviemore')
+    assert(photo.gps.latitude==i and photo.gps.longitude==2)
+end
+assert(created==originalCreated)
+local function checkUK(suffix,state,city,detail)
+    local values=mod('Location').reviewDefaults('~WHERE|United Kingdom|'..suffix,{})
+    assert(values.state==state and values.city==city and values.location==detail,suffix)
+end
+checkUK('Scotland','Scotland','','')
+checkUK('Scotland|Isle of Skye|Carbost','Scotland','Isle of Skye','Carbost')
+checkUK('Wales|Tenby','Wales','Tenby','')
+checkUK('Northern Ireland|Belfast','Northern Ireland','Belfast','')
+checkUK('England|Derbyshire','Derbyshire','','')
+checkUK('England|West Midlands|Walsall|Brownhills','West Midlands','Walsall','Brownhills')
+print('UK region, locality, same-name keyword identity and group writes passed')
