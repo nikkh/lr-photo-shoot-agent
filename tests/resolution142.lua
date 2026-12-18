@@ -50,7 +50,8 @@ local function check(r)
         engine.stage(cat,engine.missing(live,{r}),function()end,function()end)
         live=engine.moveIndex(cat)
     end
-    engine.write(p,r,live,cat)
+    local expected=engine.write(p,r,live,cat)
+    engine.verifyReview(p,r,expected)
     engine.verifyMove(p,r)
     engine.verifyGPS(p,r)
     if r.mode=='review' then
@@ -205,6 +206,41 @@ sampleRow.target="~WHERE|Test|Invisible";secondRow.target=sampleRow.target
 function cat:createKeyword()return true end
 run();assert(message:find("No photos written") and message:find("Invisible"),message)
 for i,e in ipairs(records)do assert(journal.same(journal.capture(entries[i]),e.before)) end
+assert(os.remove(jp))
+-- Lightroom can defer all custom metadata until write access returns.
+sampleRow=sample('review');secondRow=sample('review');secondRow.id='2'
+target=photo(sampleRow);second=photo(secondRow);entries={target,second}
+local only=ledger.unpack(ledger.read(second))
+ledger.write(second,{only[1]})
+local waiting={}
+for _,p in ipairs(entries) do
+    waiting[p]={}
+    function p:setPropertyForPlugin(_,key,value) waiting[self][key]=value end
+end
+function cat:withWriteAccessDo(_,fn)
+    fn()
+    for _,p in ipairs(entries) do
+        assert(ledger.unpack(ledger.read(p))[1].status=='Open')
+        for k,v in pairs(waiting[p]) do p.props[k]=v end
+    end
+    return 'executed'
+end
+sdk.LrDialogs.presentModalDialog=function(d)
+    local v=d.contents.bind_to_object
+    v.audit=false;v.single=false;v.mode='review';return 'ok'
+end
+run();assert(message:find('2 verified'),message)
+assert(target.props.reviewStatus=='Review required' and second.props.reviewStatus=='Complete')
+assert(ledger.unpack(ledger.read(target))[2].status=='Open')
+local saved=mod('RecoveryJournal').load(jp)
+for i,e in ipairs(saved) do
+    assert(e.before.gps==e.after.gps and e.before['keyword:'..sampleRow.path]==e.after['keyword:'..sampleRow.path])
+    entries[i].props.reviewIssueLedger=e.before.reviewIssueLedger
+    entries[i].props.reviewStatus=e.before.reviewStatus
+end
+for _,ext in ipairs({'','.after','.applied'})do assert(os.remove(jp..ext))end
+function cat:withWriteAccessDo(_,fn) fn();return 'executed' end
+run();assert(message:find('No tracked photo changes') and message:find('stored review record'),message)
 assert(os.remove(jp))
 assert(lfs.rmdir(tmp))
 dofile=old

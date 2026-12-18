@@ -117,9 +117,10 @@ function M.write(p,r,index,cat,stage)
     local records,why=M.check(p,r)
     assert(records,why)
     if r.mode=='review' then
+        stage('Saving location review')
+        local expected={ledger=issues.pack(records),summary=issues.summary(records)}
         issues.write(p,records)
-        assert(issues.read(p)==issues.pack(records),'Review readback failed')
-        return
+        return expected
     end
     if r.target then
         local parent=assert(index[r.target],'Location unavailable: '..r.target)
@@ -149,6 +150,14 @@ function M.observed(p)
     return gps.coordinate(raw) or (raw~=nil and 'Invalid' or ''),prop(p,'gpsAssigned'),prop(p,'gpsStatus'),prop(p,'gpsEvidence')
 end
 -- Only run after the catalogue write has returned.
+function M.verifyReview(p,r,expected)
+    if r.mode~='review' then return end
+    local prefix='Photo '..r.id..' after write: '
+    assert(expected and issues.read(p)==expected.ledger,prefix..'stored review record differs from expected decision')
+    for _,key in ipairs({'reviewStatus','reviewCategories','reviewReasons','proposedKeywords'}) do
+        assert(prop(p,key)==expected.summary[key],prefix..key..' does not match remaining open issues')
+    end
+end
 function M.verifyMove(p,r)
     if not r.target then return end
     local paths=geo.paths(p)

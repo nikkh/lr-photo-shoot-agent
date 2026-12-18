@@ -79,6 +79,13 @@ local function run(ctx)
     import('LrShell').revealInShell(path)
     local labels={fill='Assign approximate GPS to empty fields',move='Replace listed location keywords and fill listed GPS blanks',repair='Overwrite listed matching GPS with approximate positions',review='Close listed location issues based on current keyword assignments'}
     local label=labels[mode]
+    if mode=='review' then
+        msg=msg..'\nConfirm the current location for each proposed photo. Only the listed issues will close. GPS and keywords stay unchanged.'
+        if #work==1 then
+            local r=work[1]
+            msg=msg..'\n'..r.file..' — '..(r.description or '')..'\nKeep: '..r.path..'\nOriginal issue: '..r.reason
+        end
+    end
     local paths=mode=='move' and engine.missing(previewIndex,work) or {}
     if #paths>0 then
         msg=msg..'\nApply creates '..#paths..' location keywords before updating photos. Empty keywords may remain after a failure or restore.'
@@ -90,6 +97,7 @@ local function run(ctx)
     local journal=recovery.prepare(dest[1],targets,label)
     journalPath=journal.path
     local changed=0
+    local expectedReviews={}
     local attempted=false
     local step='Preparing location keywords'
     local function stage(s) step=s end
@@ -110,7 +118,7 @@ local function run(ctx)
                 attempted=true
                 local prefix='Photo '..r.id..' ('..i..'/'..#work..') '
                 step=prefix..'checking eligibility'
-                engine.write(targets[i],r,index,cat,function(s) step=prefix..s end)
+                expectedReviews[i]=engine.write(targets[i],r,index,cat,function(s) step=prefix..s end)
                 step=prefix..'finishing write'
                 changed=i
                 if i%20==0 then saving:setPortionComplete(i,#work) end
@@ -119,6 +127,7 @@ local function run(ctx)
         Tasks.yield()
         for i,r in ipairs(work) do
             step='Verifying photo '..r.id
+            engine.verifyReview(targets[i],r,expectedReviews[i])
             engine.verifyMove(targets[i],r)
             engine.verifyGPS(targets[i],r)
         end
