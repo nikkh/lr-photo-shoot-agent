@@ -4,12 +4,7 @@ local M={}
 local function leaf(path)
     return (path or ''):match('([^|]+)$') or ''
 end
-local function location(p)
-    local function prop(k) return p:getPropertyForPlugin(_PLUGIN,k) or '' end
-    local actual=policy.coordinate(p:getRawMetadata('gps'))
-    if not actual or actual~=prop('gpsAssigned') or prop('gpsStatus')~='Approximate GPS' then return end
-    local label=leaf(prop('gpsEvidence'):match('^(.-) / ') or prop('gpsEvidence'))
-    if not label:match('%S') then return end
+local function assignedPath(p)
     local paths={}
     for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
         local path=k:getName()
@@ -20,17 +15,60 @@ local function location(p)
         end
         paths[path]=true
     end
-    local path,conflict=policy.deepest(paths)
+    return policy.deepest(paths)
+end
+local function location(p)
+    local function prop(k) return p:getPropertyForPlugin(_PLUGIN,k) or '' end
+    local actual=policy.coordinate(p:getRawMetadata('gps'))
+    if not actual or actual~=prop('gpsAssigned') or prop('gpsStatus')~='Approximate GPS' then return end
+    local label=leaf(prop('gpsEvidence'):match('^(.-) / ') or prop('gpsEvidence'))
+    if not label:match('%S') then return end
+    local path,conflict=assignedPath(p)
     if conflict then return end
     local town=leaf(path)
     if town~='' and not label:lower():find(town:lower(),1,true) then label=label..', '..town end
     return label
 end
+-- Older reviews carry a locality hint in prose. Never treat that hint as
+-- a fresh lookup, a keyword assignment or permission to edit the photo.
+local function candidate(reason)
+    local hint=reason:match('GPS locality candidate ([^;%.]+)')
+        or reason:match('GPS nearest%-settlement candidate ([^;%.]+)')
+        or reason:match('GPS nearest settlement (.-) differs from')
+        or reason:match('GPS candidate (.-) and ')
+        or reason:match('GPS candidate ([^;%.]+)')
+    if not hint then return end
+    hint=hint:gsub('^is ',''):gsub('%s+$','')
+    if #hint>0 and #hint<=55 and not hint:find('[:|%c]') and not hint:match('^and ') then return hint end
+end
+function M.context(p,r)
+    local path,conflict=assignedPath(p)
+    local keyword=leaf(path)
+    local native=''
+    for _,key in ipairs({'location','city','stateProvince','country'}) do
+        local value=p:getFormattedMetadata(key)
+        if value and value:match('%S') then native=value;break end
+    end
+    local gps=policy.coordinate(p:getRawMetadata('gps'))
+    local previous=p:getPropertyForPlugin(_PLUGIN,'gpsAssigned') or ''
+    local status=p:getPropertyForPlugin(_PLUGIN,'gpsStatus')
+    local hint=gps and previous=='' and status~='Manually adjusted' and status~='Approximate GPS' and candidate(r.reason or '')
+    local current=conflict and 'Multiple location keywords' or keyword~='' and 'Keyword — '..keyword or 'No location keyword'
+    if native~='' and native~=keyword then current=current..'   ·   Lightroom — '..native end
+    local evidence=hint and 'Earlier GPS suggestion — '..hint or (gps and 'GPS recorded' or 'No GPS recorded')
+    local place=keyword~='' and keyword or native
+    local question
+    if conflict then question='Which location keyword is correct?'
+    elseif place~='' then question='Was this photo taken in '..place..'?'
+    elseif gps then question='GPS recorded. Which place is this?'
+    else question='No location recorded. Where was this taken?' end
+    return question,current..'\n'..evidence
+end
 function M.question(p,r)
     if r.key:match('^gps%-repeated') or (r.reason or ''):lower():find('identical gps coordinates',1,true) then
         local place=location(p)
         if place then return 'Was this photo taken at '..place..'?' end
-        return 'Is the location in Lightroom correct?'
+        return (M.context(p,r))
     end
     local old,new=leaf(r.incorrect),leaf(r.proposed)
     if not (r.proposed..r.incorrect):find('[\r\n]') then
@@ -38,13 +76,13 @@ function M.question(p,r)
         if old~='' then return 'Does “'..old..'” describe this photo?' end
         if new~='' then return 'Does “'..new..'” describe this photo?' end
     end
-    if r.key:match('^geo') or r.key:match('^location') then return 'Is the location in Lightroom correct?' end
+    if M.isLocation(r) or r.key:match('^geo') or r.key:match('^location') then return (M.context(p,r)) end
     if r.key:match('^species') then return 'Which species is shown?' end
     return 'Check this photo — '..r.category
 end
 function M.isLocation(r)
     if r.key:match('^legacy%-') or (r.proposed..r.incorrect):find('[\r\n]') then return false end
-    return r.category=='Location' or r.key:match('^gps%-') or r.key:match('^geo%-') or r.key:match('^location%-')
+    return r.category=='Location' or r.key:match('^gps%-') or r.key:match('^geo[%.%-]') or r.key:match('^geographic%-') or r.key:match('^location%-')
         or r.proposed:match('^~WHERE|') or r.incorrect:match('^~WHERE|')
 end
 function M.quickLocation(p,r)

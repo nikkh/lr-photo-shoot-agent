@@ -77,8 +77,12 @@ local function run(ctx)
             data.reason=copy.question(p,r)
             data.change=quick and 'Confirming clears the warning immediately. GPS and keywords stay unchanged.'
                 or (g.count>1 and g.count..' questions for this photo. Review each one separately.'
-                or (copy.isLocation(r) and 'Specify a location to change it. Mark as resolved only if already correct.')
                 or (simple and 'Check the keyword and photo count before confirming.' or copy.guidance(r)))
+            if copy.isLocation(r) and not quick then
+                local _,context=copy.context(p,r)
+                data.change=context
+                if g.count>1 then data.change=data.change..'\n'..g.count..' questions for this photo.' end
+            end
             data.rating='Lightroom '..(p:getRawMetadata('rating') or 0)..'/5   ·   AI '..(prop('aiRating')~='' and prop('aiRating')..'/5' or 'unrated')
             data.name=fmt('fileName')
             data.details=copy.details(p,r)
@@ -113,7 +117,7 @@ local function run(ctx)
             row('Approve keyword','approve')
             row('Decline keyword','decline')
         elseif g.count==1 and not r.key:match('^legacy%-') then
-            row('Mark as resolved','resolve')
+            row(copy.isLocation(r) and 'Keep current location' or 'Mark as resolved','resolve')
         end
         if copy.isLocation(r) then
             actions[#actions+1]=button('Specify different location…','location','one',panelWidth)
@@ -218,7 +222,7 @@ local function run(ctx)
                         f:static_text{title=bind('total'),width=215}}},
                 f:column{spacing=6,
                     f:static_text{title=bind('reason'),font='<system/bold>',width=372,height_in_lines=2},
-                    line('change',g.count>1 and 3 or 2),
+                    line('change',(g.count>1 or (copy.isLocation(r) and not quick)) and 3 or 2),
                     f:spacer{height=4},f:column(actions),
                     f:spacer{height=10},
                     f:row{spacing=gap,
