@@ -124,6 +124,38 @@ sdk.LrDialogs.presentModalDialog=function(d)
     local v,strip=inspect(d,1,4)
     for i=1,4 do assert(strip[i][1].photo==photos[i])end
     assert(not v.previous and v.following)
+    -- Model a native mouse event followed by Lightroom's task queue.
+    local start=sdk.LrTasks.startAsyncTask
+    local queue={}
+    sdk.LrTasks.startAsyncTask=function(fn)queue[#queue+1]=fn end
+    local function flush()
+        while #queue>0 do table.remove(queue,1)() end
+    end
+    local current=1
+    for _,i in ipairs({2,3,4,1,4,2,2,1,3,2,4,1}) do
+        strip[i][1].mouse_down(strip[i][1])
+        inspect(d,current,4)
+        assert(#queue==1)
+        flush()
+        inspect(d,i,4)
+        assert(v['number'..i]=='▶ '..i and v.total=='0 marked in this group')
+        current=i
+    end
+    strip[2][1].mouse_down()
+    strip[4][1].mouse_down()
+    table.remove(queue,2)()
+    flush()
+    inspect(d,4,4)
+    strip[3][1].mouse_down()
+    strip[1][2][2].action()
+    flush()
+    inspect(d,1,4)
+    strip[4][1].mouse_down()
+    controls.Next()
+    flush()
+    inspect(d,2,4)
+    controls.Previous()
+    sdk.LrTasks.startAsyncTask=start
     for i=1,20 do
         strip[4][1].mouse_down()
         inspect(d,4,4)
@@ -144,7 +176,24 @@ function dofile(path)
     return real(path)
 end
 mod('VisualReview');assert(called and step==1)
-print('One dialog, repeated thumbnail clicks, number buttons, ISO and individual decision target passed')
+print('Consecutive thumbnail clicks, rapid clicks, button overrides and decision target passed')
+local late
+local message=sdk.LrDialogs.message
+local warned=false
+sdk.LrDialogs.message=function(title)assert(title=='The preview was still changing');warned=true end
+sdk.LrDialogs.presentModalDialog=function(d)
+    active=d.contents;stopped=nil
+    local v,strip=inspect(d,1,4)
+    local start=sdk.LrTasks.startAsyncTask
+    sdk.LrTasks.startAsyncTask=function(fn)late=function()fn();inspect(d,1,4)end end
+    strip[2][1].mouse_down()
+    sdk.LrTasks.startAsyncTask=start
+    return 'ok'
+end
+called=false
+mod('VisualReview');late();assert(warned and not called)
+sdk.LrDialogs.message=message
+print('Pending click cannot commit or change a closed window')
 dofile=real
 local many={}
 for i=1,51 do many[i]=photo(i) end
