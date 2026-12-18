@@ -51,7 +51,13 @@ local function str(v) return v==nil and '' or tostring(v) end
 local function sameCoordinate(a,b)
     if str(a)==str(b) then return true end
     local x,y=tonumber(a),tonumber(b)
-    return x~=nil and y~=nil and math.abs(x-y)<=0.0000001
+    -- A six-decimal readback can differ by half a unit in the last place.
+    -- Allow a tiny floating-point margin at the rounding boundary.
+    return x~=nil and y~=nil and math.abs(x-y)<=0.000000500001
+end
+local function gpsText(lat,lon)
+    if str(lat)=='' and str(lon)=='' then return 'no GPS' end
+    return str(lat)..', '..str(lon)
 end
 -- Standard Lightroom label set; never alter a rejected or red record.
 local function workflow(p)
@@ -346,7 +352,12 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
         local gps=p:getRawMetadata('gps')
         local lat,lon
         if type(gps)=='table' then lat,lon=gps.latitude,gps.longitude end
-        assert(sameCoordinate(lat,o.Latitude) and sameCoordinate(lon,o.Longitude),'GPS changed: '..id)
+        if not (sameCoordinate(lat,o.Latitude) and sameCoordinate(lon,o.Longitude)) then
+            error('GPS changed for '..(o.Filename~='' and o.Filename or id)..
+                '\nAt export: '..gpsText(o.Latitude,o.Longitude)..
+                '\nIn Lightroom: '..gpsText(lat,lon)..
+                '\nCheck the map before retrying. If the new position is correct, export a fresh batch.',0)
+        end
         local current={}
         for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
             local path=byId[k.localIdentifier]

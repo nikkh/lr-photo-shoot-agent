@@ -1,4 +1,6 @@
-# Shoot Agent 2.0 Preview 17
+# Shoot Agent 2.0 Preview 18
+
+Import accepts rounding to six decimal places on either GPS coordinate. Larger changes or added or missing coordinates stop the import and show the filename and both readings. Classification leaves GPS untouched.
 
 For a species replacement, **Keep** immediately dismisses that suggestion and retains the current keyword. **Replace with…** previews the proposed change. **Specify different species…** searches the same keyword branch. To add a missing species, type its full name and select Add in the list. Check the keyword and photo count before choosing Replace. Other review issues stay open.
 
