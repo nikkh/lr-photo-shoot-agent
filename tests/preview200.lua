@@ -87,10 +87,10 @@ local function inspect(d,id,n)
         end
         return assert(current)
     end
-    local strip=visible(left[3])
+    local strip=left[3] and visible(left[3])
     assert(not stopped and visible(left[1]).photo==photos[id] and v.counter:find('test'..id..'.jpg',1,true))
     assert(v.info:match('ISO 320$') and not v.info:find('ISO ISO'))
-    assert(#strip==n)
+    if n==1 then assert(not strip) else assert(#strip==n) end
     return v,strip
 end
 sdk.LrDialogs={message=function(_,m)error(m)end,stopModalWithResult=function(root,result)
@@ -410,6 +410,38 @@ mod('VisualReview');assert(picked==1)
 dofile=real
 function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
 print('Location picker targets the current photo only and retains marks on cancel')
+-- Single location replacement shows only the three relevant choices.
+local lone=photo(202)
+lone.raw.keywords={city}
+local swap={key='location-conflict',category='Location',reason='Check',status='Open',
+    incorrect='~WHERE|Exampletown',proposed='~WHERE|New Port'}
+ledger.write(lone,{swap})
+function cat:getTargetPhotos()return {lone}end
+local choices=0
+function dofile(path)
+    if path:match('/Review.lua$') then return {sharedEligible=function()return false end,
+        runNow=function(mode,list,snapshots,check,key)
+            assert(#list==1 and list[1]==lone and key==swap.key)
+            choices=choices+1
+            if choices==1 then assert(mode=='useLocation');return end
+            assert(mode=='keepLocation' and check==swap.incorrect)
+            return true
+        end} end
+    return real(path)
+end
+sdk.LrDialogs.presentModalDialog=function(d)
+    active=d.contents;stopped=nil
+    assert(not d.contents[2][1][3])
+    local actions=d.contents[2][2][4]
+    assert(#actions==3 and actions[1].title=='Use New Port…' and actions[2].title=='Keep Exampletown')
+    assert(actions[3].title=='Specify different location…')
+    actions[choices+1].action()
+    return assert(stopped)
+end
+mod('VisualReview');assert(choices==2)
+dofile=real
+function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
+print('Named replacement actions and cancellation passed')
 local noop=function()end
 sdk.LrProgressScope=function()return {setCancelable=noop,setPortionComplete=noop,isCanceled=function()return false end,done=noop}end
 sdk.LrDialogs.presentModalDialog=function(d)assert(d.contents.bind_to_object.report);return 'cancel'end

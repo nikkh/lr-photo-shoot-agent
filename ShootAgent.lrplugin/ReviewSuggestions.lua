@@ -162,6 +162,14 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
         local picker=dofile(Paths.child(_PLUGIN.path,'LocationPicker.lua'))
         prior=location.read(p)
         local defaults=location.reviewDefaults(proposal,prior)
+        -- A short UK hierarchy can end in a locality rather than a county.
+        local copy=dofile(Paths.child(_PLUGIN.path,'ReviewCopy.lua'))
+        local nation,place=copy.localityDefault(proposal,chosen.reason)
+        if place then
+            defaults.state=nation
+            defaults.city=place
+            if prior.city~=place then defaults.location='' end
+        end
         local Views=import 'LrView'
         local Context=import 'LrFunctionContext'
         local Binding=import 'LrBinding'

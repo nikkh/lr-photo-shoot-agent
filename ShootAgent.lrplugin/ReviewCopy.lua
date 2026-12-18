@@ -85,6 +85,18 @@ function M.isLocation(r)
     return r.category=='Location' or r.key:match('^gps%-') or r.key:match('^geo[%.%-]') or r.key:match('^geographic%-') or r.key:match('^location%-')
         or r.proposed:match('^~WHERE|') or r.incorrect:match('^~WHERE|')
 end
+-- A named replacement must still describe the live, unambiguous keyword.
+function M.replacement(p,r)
+    if not M.isLocation(r) or not r.incorrect:match('^~WHERE|') or not r.proposed:match('^~WHERE|') then return end
+    local old,new=leaf(r.incorrect),leaf(r.proposed)
+    if old=='' or new=='' or old:lower()==new:lower() or assignedPath(p)~=r.incorrect then return end
+    return {old=old,new=new}
+end
+function M.localityDefault(path,reason)
+    local nation,name=path:match('^~WHERE|United Kingdom|([^|]+)|([^|]+)$')
+    if nation and ({England=true,Scotland=true,Wales=true,['Northern Ireland']=true})[nation]
+        and name==candidate(reason or '') then return nation,name end
+end
 function M.quickLocation(p,r)
     if r.key:match('^gps%-repeated') and r.proposed=='' and r.incorrect=='' and location(p) then
         return M.question(p,r)

@@ -360,19 +360,36 @@ function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
                 return
             end
             if explicit then
-                assert(mode=='location' or mode=='individual' or mode=='approve' or mode=='decline' or mode=='resolve','Invalid decision')
+                assert(mode=='useLocation' or mode=='keepLocation' or mode=='location' or mode=='individual' or mode=='approve' or mode=='decline' or mode=='resolve','Invalid decision')
                 for i,p in ipairs(explicit) do
                     assert(same(read(p),snapshots[i]),'Review changed. Reopen Review decisions.')
                 end
             end
-            if mode=='location' then
+            local keep=mode=='keepLocation'
+            if keep then
+                assert(explicit and #explicit==1 and locationQuestion,'Missing current location')
+                mode='resolve'
+            end
+            if mode=='location' or mode=='useLocation' then
                 assert(explicit and #explicit==1,'Choose one photograph')
                 local p=explicit[1]
                 local records=issues.load(p,snapshots[1])
                 local copy=dofile(Paths.child(_PLUGIN.path,'ReviewCopy.lua'))
                 for _,issue in ipairs(records) do
                     if issue.status=='Open' and issue.key==issueKey and copy.isLocation(issue) then
-                        local proposal,old=suggestions.chooseLocation(catalog,p,issue)
+                        local proposal,old
+                        if mode=='useLocation' then
+                            assert(copy.replacement(p,issue),'Location changed. Reopen the review.')
+                            local s=suggestions.suggest(catalog,p,issue)
+                            if s.requiresEdit or s.incorrect~=issue.incorrect or s.proposed~=issue.proposed then
+                                Dialogs.message('Check the location','The keyword path could not be matched exactly. Choose the location from your catalogue.','info')
+                                proposal,old=suggestions.chooseLocation(catalog,p,issue)
+                            else
+                                proposal,old=s.proposed,s.incorrect
+                            end
+                        else
+                            proposal,old=suggestions.chooseLocation(catalog,p,issue)
+                        end
                         if proposal then
                             suggestions.apply(catalog,p,snapshots[1],records,issue,proposal,old,read,same,writeGate,label)
                         end
@@ -454,8 +471,13 @@ function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
                     for _,issue in ipairs(record.issues) do
                         if issue.status=='Open' then
                             count=count+1
-                            assert(copy.quickLocation(record.photo,issue)==locationQuestion,
-                                'The location changed. Reopen Review decisions.')
+                            if keep then
+                                assert(issue.key==issueKey and copy.replacement(record.photo,issue)
+                                    and issue.incorrect==locationQuestion,'The location changed. Reopen Review decisions.')
+                            else
+                                assert(copy.quickLocation(record.photo,issue)==locationQuestion,
+                                    'The location changed. Reopen Review decisions.')
+                            end
                         end
                     end
                     assert(count==1,'Review the issues individually.')

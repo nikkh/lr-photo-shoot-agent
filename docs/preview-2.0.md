@@ -1,4 +1,6 @@
-# Shoot Agent 2.0 Preview 10
+# Shoot Agent 2.0 Preview 11
+
+When one photo has a clear location replacement, **Use** shows the proposed change for you to check before choosing **Apply**. **Keep** immediately closes the warning and retains the existing location. **Specify different location…** lets you choose another place. All three preserve GPS. Skip photo leaves the question open.
 
 Review decisions now asks a short question. Choose Show details to see the original warning and any recorded location evidence. The review shows assigned place keywords and any separate Lightroom location. An earlier GPS suggestion is a clue from the saved review, not a live map lookup. Keep current location closes the warning without editing the location. Different questions stay in separate groups.
 
