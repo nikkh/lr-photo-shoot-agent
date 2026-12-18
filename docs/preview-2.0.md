@@ -1,4 +1,6 @@
-# Shoot Agent 2.0 Preview 16
+# Shoot Agent 2.0 Preview 17
+
+For a species replacement, **Keep** immediately dismisses that suggestion and retains the current keyword. **Replace with…** previews the proposed change. **Specify different species…** searches the same keyword branch. To add a missing species, type its full name and select Add in the list. Check the keyword and photo count before choosing Replace. Other review issues stay open.
 
 Location confirmation shows the keyword path from country to place. Selecting **United Kingdom › Scotland › Aviemore** fills Country with United Kingdom, State / Province with Scotland and City / Locality with Aviemore. Wales and Northern Ireland follow the same pattern. English county paths keep the county as State / Province. Editing the Lightroom fields leaves the selected keyword path intact. Installing this version leaves previous decisions unchanged.
 
