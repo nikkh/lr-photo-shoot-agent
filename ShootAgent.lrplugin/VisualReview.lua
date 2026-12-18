@@ -52,6 +52,7 @@ local function run(ctx)
             props.markedTitle='Marked ('..n..')'
         end
         local r=g.issue
+        local replacement=#g.items==1 and g.count==1 and copy.replacement(p,r)
         local quick=g.count==1 and copy.quickLocation(p,r)
         local simple=g.count==1 and not r.key:match('^legacy%-') and review.sharedEligible(r)
         local function decide(mode,scope)
@@ -78,7 +79,9 @@ local function run(ctx)
             data.change=quick and 'Confirming clears the warning immediately. GPS and keywords stay unchanged.'
                 or (g.count>1 and g.count..' questions for this photo. Review each one separately.'
                 or (simple and 'Check the keyword and photo count before confirming.' or copy.guidance(r)))
-            if copy.isLocation(r) and not quick then
+            if replacement then
+                data.change='Use opens a preview before applying. Keep closes this warning without changing the photo.'
+            elseif copy.isLocation(r) and not quick then
                 local _,context=copy.context(p,r)
                 data.change=context
                 if g.count>1 then data.change=data.change..'\n'..g.count..' questions for this photo.' end
@@ -111,7 +114,10 @@ local function run(ctx)
                     button(bind('markedTitle'),mode,'marked',third),
                     button('All '..#g.items..' photos',mode,'all',third)}}
         end
-        if quick then
+        if replacement then
+            actions[#actions+1]=button('Use '..replacement.new..'…','useLocation','one',panelWidth)
+            actions[#actions+1]=button('Keep '..replacement.old,'keepLocation','one',panelWidth)
+        elseif quick then
             row('Confirm location','resolve')
         elseif simple then
             row('Approve keyword','approve')
@@ -122,9 +128,11 @@ local function run(ctx)
         if copy.isLocation(r) then
             actions[#actions+1]=button('Specify different location…','location','one',panelWidth)
         end
-        actions[#actions+1]=f:row{spacing=gap,
-            button('Review individually…','individual','one',half),
-            button('Open in Lightroom','show','one',half)}
+        if not replacement then
+            actions[#actions+1]=f:row{spacing=gap,
+                button('Review individually…','individual','one',half),
+                button('Open in Lightroom','show','one',half)}
+        end
         local previews={place='overlapping'}
         local pages={place='overlapping'}
         local descriptions={}
@@ -208,18 +216,24 @@ local function run(ctx)
         local function line(k,h)
             return f:static_text{title=bind(k),width=372,height_in_lines=h}
         end
-        root=f:column{
-            bind_to_object=props,spacing=7,
-            f:popup_menu{items=items,value=bind('group'),width=870},
-            f:row{spacing=16,
-                f:column{spacing=5,
+        local left
+        if #g.items==1 then
+            left=f:column{spacing=10,f:view(previews),f:static_text{title=bind('counter'),width=500}}
+        else
+            left=f:column{spacing=5,
                     f:view(previews),
                     f:row{f:push_button{title='Previous',enabled=bind('previous'),action=function()navigate(group,pos-1)end},
                         f:static_text{title=bind('counter'),width=330},
                         f:push_button{title='Next',enabled=bind('following'),action=function()navigate(group,pos+1)end}},
                     f:view(pages),
                     f:row{f:push_button{title='Mark group',action=function()mark(true)end},f:push_button{title='Clear marks',action=function()mark(false)end},
-                        f:static_text{title=bind('total'),width=215}}},
+                        f:static_text{title=bind('total'),width=215}}}
+        end
+        root=f:column{
+            bind_to_object=props,spacing=7,
+            f:popup_menu{items=items,value=bind('group'),width=870},
+            f:row{spacing=16,
+                left,
                 f:column{spacing=6,
                     f:static_text{title=bind('reason'),font='<system/bold>',width=372,height_in_lines=2},
                     line('change',(g.count>1 or (copy.isLocation(r) and not quick)) and 3 or 2),
@@ -263,8 +277,9 @@ local function run(ctx)
         end
         assert(#photos>0,'No photos selected')
         if mode~='skip' then
-            local done=review.runNow(mode,photos,snapshots,mode=='resolve' and quick or nil, r.key)
-            if mode=='individual' or mode=='location' then
+            local check=mode=='keepLocation' and r.incorrect or (mode=='resolve' and quick or nil)
+            local done=review.runNow(mode,photos,snapshots,check,r.key)
+            if mode=='individual' or mode=='location' or mode=='useLocation' then
                 local fresh=model.group({p},issues,copy.question)[1]
                 if fresh then
                     if fresh.count<g.count then groups[group]=fresh;return {group=group,pos=1} end

@@ -29,6 +29,7 @@ local id=0
 local function keyword(name,parent)
     id=id+1
     local k={localIdentifier=id,children={}}
+    function k:getParent()return parent end
     function k:getName()return name end
     function k:getAttributes()return {} end
     function k:getChildren()return self.children end
@@ -115,3 +116,30 @@ for _,m in ipairs({'existing','reuse','new'}) do
 end
 assert(created==1 and prepared==3 and finished==3)
 print('Location search, duplicate names, existing and new choices, GPS preservation, cancellation and issue isolation passed')
+
+r.proposed=base..'North County|Port'
+reset()
+local function direct(action)
+    return review.runNow(action,{p},{model.read(p)},action=='keepLocation' and r.incorrect or nil,r.key)
+end
+assert(not pcall(direct,'keepLocation')) -- another issue is still open
+ledger.write(p,{r})
+local before=p.city
+assert(direct('keepLocation'))
+assert(p.keywords[1]==old and p.city==before and prepared==3)
+assert(ledger.unpack(ledger.read(p))[1].status=='Resolved')
+ledger.write(p,{r})
+mode='back'
+direct('useLocation')
+assert(ledger.unpack(ledger.read(p))[1].status=='Open' and p.keywords[1]==old and prepared==3)
+mode='existing'
+direct('useLocation')
+assert(p.keywords[1]==port and p.city=='Port' and prepared==4 and finished==4)
+assert(p.gps.latitude==1 and p.gps.longitude==2)
+ledger.write(p,{r})
+assert(not pcall(direct,'useLocation') and not pcall(direct,'keepLocation'))
+local copy=mod('ReviewCopy')
+local nation,town=copy.localityDefault('~WHERE|United Kingdom|Scotland|Exampletown','GPS candidate Exampletown and harbour scene.')
+assert(nation=='Scotland' and town=='Exampletown')
+assert(not copy.localityDefault('~WHERE|United Kingdom|England|Example County','GPS candidate Exampletown and harbour scene.'))
+print('Use, keep, stale location, short locality path and GPS protection passed')
