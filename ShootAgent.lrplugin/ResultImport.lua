@@ -81,6 +81,8 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
     if guided then
         assert(manifest.EditingGuidanceSchema.Value=='1' and manifest.AssessmentRubric,'Unsupported editing guidance schema')
     end
+    local version=manifest.PluginVersion and manifest.PluginVersion.Value
+    local legacyLabels=guided and (version=='2.0.0.13' or version=='2.0.0.14')
     local studio=guided and dofile(Paths.child(_PLUGIN.path,'StudioModel.lua'))
     local batch=manifest.BatchID.Value
     local enrichment=manifest.EnrichmentVersion and manifest.EnrichmentVersion.Value or ''
@@ -151,7 +153,11 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
             assert(not assessments[r.PhotoID],'Duplicate assessment')
             local expected=manifest.AssessmentRubric and manifest.AssessmentRubric.Value or 'pilot-1'
             assert(r.RubricVersion==expected or (expected=='pilot-1' and r.RubricVersion=='pilot-2'),'Assessment rubric mismatch')
-            assessments[r.PhotoID]=assessment.parse(r,o.GuidanceStage)
+            local stage=o.GuidanceStage
+            -- Old exports collapsed some unlabelled frames into Other label.
+            -- Validate optional advice here and decide whether to use it against the live photo.
+            if legacyLabels and stage=='Other label' and r.EditingGuidance~='' then stage='Editing advice' end
+            assessments[r.PhotoID]=assessment.parse(r,stage)
         end
         for id in pairs(results) do assert(assessments[id],'Missing AI assessment: '..id) end
     end
@@ -358,7 +364,14 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
         assert(r.Title=='' or o.Title=='','Cannot replace title: '..id)
         assert(r.Caption=='' or o.Caption=='','Cannot replace caption: '..id)
         assert(r.Rating=='','Native rating proposals no longer supported; return blank Rating: '..id)
-        if guided then assert(studio.stage(p)==o.GuidanceStage,'Editing stage changed since export. Export again for photo '..id) end
+        if guided then
+            local live=studio.stage(p)
+            local recovered=legacyLabels and o.GuidanceStage=='Other label' and live=='Editing advice'
+            assert(live==o.GuidanceStage or recovered,'Editing stage changed since export. Export again for photo '..id)
+            if live=='Other label' or live=='Rejected' or (recovered and assessments[id].editingGuidance=='') then
+                assessments[id].editingGuidance=nil
+            end
+        end
         local oldAssessment=assessment.read(p,guided)
         if assessmentSnapshots then
             assert(assessmentSnapshots[id] and assessment.same(oldAssessment,assessmentSnapshots[id]),'AI assessment changed since export: '..id)
@@ -505,8 +518,8 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
             assert(#reviewSummary[field]<512,'Searchable review field exceeds 511 bytes: '..id..' / '..field)
         end
         local oldLabel,pick,eligible=workflow(p)
-        -- Keep unedited frames at their current stage on a subsequent export.
-        if guided and oldLabel=='none' then eligible=false end
+        -- Only a developed yellow photo may advance to green.
+        eligible=eligible and (oldLabel=='yellow' or oldLabel=='green')
         plan[#plan+1]={photo=p,result=r,oldLocation=oldLocation,newLocation=newLocation,locationPath=locationPath,oldIntent=oldIntent,newIntent=newIntent,oldColour=oldColour,newColour=newColour,skipped=skipped,keys=keys,autoPaths=autoPaths,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
     end
     assert(#plan>0,'No results')

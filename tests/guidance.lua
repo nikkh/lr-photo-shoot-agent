@@ -68,6 +68,30 @@ for _,label in ipairs({'yellow','green'}) do
     assert(fields.editingGuidance:match('^Reduce'))
 end
 p.colorNameForLabel='red';batch(true,'');assert(not run().eligible)
+for _,c in ipairs({'blue','purple','custom','white','grey','gray',''}) do
+    p.colorNameForLabel=c;p.label='Custom'
+    batch(true,'')
+    local plan=run()
+    assert(not plan.eligible and plan.assessment.editingGuidance==nil)
+    if c=='blue' or c=='purple' then
+        p.label='';assert(model.stage(p)=='Other label')
+    end
+end
+p.colorNameForLabel=nil;p.label=''
+assert(model.stage(p)=='Editing advice')
+for _,c in ipairs({'','gray','grey','none'}) do
+    p.colorNameForLabel=c
+    batch(true,'Crop the left edge.')
+    assert(not run().eligible)
+end
+p.colorNameForLabel='blue'
+batch(true,'Take a little off the top.')
+assert(not pcall(run))
+put('manifest.csv','Key,Value\nPluginVersion,2.0.0.14\nSchemaVersion,1\nBatchID,new\nAssessmentRubric,pilot-2\nEditingGuidanceSchema,1')
+assert(run().assessment.editingGuidance==nil)
+p.colorNameForLabel='grey'
+assert(run().assessment.editingGuidance=='Take a little off the top.')
+p.colorNameForLabel='yellow';assert(not pcall(run))
 for path in pairs(paths) do os.remove(path) end
 assert(lfs.rmdir(dir))
 assert(not source('ProcessPhotos'):find('CreativeExport'))

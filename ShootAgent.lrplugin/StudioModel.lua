@@ -5,6 +5,12 @@ function M.stage(p)
     local c=p:getRawMetadata('colorNameForLabel')
     if p:getRawMetadata('pickStatus')==-1 or c=='red' then return 'Rejected' end
     if c=='none' then return 'Editing advice' end
+    -- An empty colour and a custom text label can look alike. Only treat
+    -- an ambiguous value as unlabelled when the label text is also empty.
+    if c==nil or c=='' or c=='gray' or c=='grey' or c=='white' then
+        local ok,label=pcall(function() return p:getRawMetadata('label') end)
+        if ok and (label==nil or label=='') then return 'Editing advice' end
+    end
     if c=='yellow' or c=='green' then return 'Constructive critique' end
     return 'Other label'
 end
