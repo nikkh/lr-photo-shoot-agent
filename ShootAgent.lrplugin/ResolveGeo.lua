@@ -18,17 +18,25 @@ local function run(ctx)
     local props=import('LrBinding').makePropertyTable(ctx)
     local items={{title='Fill missing GPS only',value='fill'},{title='Correct location keywords and fill listed blanks',value='move'},
         {title='Replace listed suspect GPS only',value='repair'},{title='Confirm reconciled location reviews only',value='review'}}
+    local countsByMode={}
     local seen,groups,counts={},{},{}
     for _,r in ipairs(rows) do
         engine.validate(r)
+        countsByMode[r.mode]=(countsByMode[r.mode] or 0)+1
         local key=r.mode..' / '..r.label
         if not counts[key] then groups[#groups+1]=key;counts[key]=0 end
         counts[key]=counts[key]+1
         assert(not seen[r.id],'Repeated photo in plan');seen[r.id]=true
     end
+    items[#items+1]={title='Repair confirmed GPS and listed locations',value='correct'}
+    local available={}
+    for _,item in ipairs(items) do
+        if countsByMode[item.value] then available[#available+1]=item end
+    end
+    items=available
     table.sort(groups)
     for _,key in ipairs(groups) do items[#items+1]={title=key..' ('..counts[key]..')',value=key} end
-    props.mode='fill';props.selected=false;props.audit=true;props.single=true
+    props.mode=items[1].value;props.selected=false;props.audit=true;props.single=true
     if Dialogs.presentModalDialog{title='Resolve geographic evidence',contents=f:column{bind_to_object=props,
         f:static_text{title='Choose an operation or scroll down to a specific group.'},
         f:popup_menu{items=items,value=bind('mode'),width_in_chars=56},
@@ -39,7 +47,7 @@ local function run(ctx)
     local dest=Dialogs.runOpenPanel{title='Choose private folder for preview and recovery files',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false}
     if not dest then return end
     local mode=props.mode:match('^%a+')
-    local previewIndex=mode=='move' and engine.moveIndex(cat)
+    local previewIndex=(mode=='move' or mode=='correct') and engine.moveIndex(cat)
     local photos={}
     if props.selected then assert(cat:getTargetPhoto(),'Select photographs first') end
     for _,p in ipairs(props.selected and cat:getTargetPhotos() or cat:getAllPhotos()) do photos[tostring(p.localIdentifier)]=p end
@@ -69,15 +77,21 @@ local function run(ctx)
     end
     assert(stream:close());stream=nil
     progress:done()
+    local moves={}
+    for _,r in ipairs(work) do if r.target then moves[#moves+1]=r end end
+    local detail=''
+    if mode=='correct' then
+        detail=' GPS replacements: '..#work..'. Location keyword changes: '..#moves..'. Reviews stay open.'
+    end
     if props.audit or #work==0 then
-        Dialogs.message('Read-only geographic report',#work..' proposed. '..skipped..' skipped. No catalogue changes. Finder will show the CSV after OK.\n'..path,'info')
+        Dialogs.message('Read-only geographic report',#work..' proposed. '..skipped..' skipped.'..detail..' No catalogue changes. Finder will show the CSV after OK.\n'..path,'info')
         import('LrShell').revealInShell(path)
         return
     end
-    local msg=#work..' proposed. '..skipped..' skipped. Review the CSV before applying. To use a subset cancel and rerun with selected photos.\n'..path
+    local msg=#work..' proposed. '..skipped..' skipped.'..detail..' Review the CSV before applying. To use a subset cancel and rerun with selected photos.\n'..path
     Dialogs.message('Preview ready',msg..'\nFinder will show the CSV after OK. Return to Lightroom to apply or cancel.','info')
     import('LrShell').revealInShell(path)
-    local labels={fill='Assign approximate GPS to empty fields',move='Replace listed location keywords and fill listed GPS blanks',repair='Overwrite listed matching GPS with approximate positions',review='Close listed location issues based on current keyword assignments'}
+    local labels={correct='Overwrite matching GPS and change listed location keywords',fill='Assign approximate GPS to empty fields',move='Replace listed location keywords and fill listed GPS blanks',repair='Overwrite listed matching GPS with approximate positions',review='Close listed location issues based on current keyword assignments'}
     local label=labels[mode]
     if mode=='review' then
         msg=msg..'\nConfirm the current location for each proposed photo. Only the listed issues will close. GPS and keywords stay unchanged.'
@@ -86,7 +100,7 @@ local function run(ctx)
             msg=msg..'\n'..r.file..' — '..(r.description or '')..'\nKeep: '..r.path..'\nOriginal issue: '..r.reason
         end
     end
-    local paths=mode=='move' and engine.missing(previewIndex,work) or {}
+    local paths=#moves>0 and engine.missing(previewIndex,moves) or {}
     if #paths>0 then
         msg=msg..'\nApply creates '..#paths..' location keywords before updating photos. Empty keywords may remain after a failure or restore.'
     end
@@ -106,7 +120,7 @@ local function run(ctx)
         step='Rechecking catalogue before photo changes'
         layout.gate(cat,label,function()
             recovery.verifyBefore(journal)
-            local index=mode=='move' and engine.moveIndex(cat) or {}
+            local index=#moves>0 and engine.moveIndex(cat) or {}
             for i,r in ipairs(work) do
                 assert(engine.check(targets[i],r))
                 if r.target then

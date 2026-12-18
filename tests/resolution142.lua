@@ -71,6 +71,20 @@ local function sample(mode)
     return r
 end
 for _,k in ipairs({'fill','repair','move','review'})do check(sample(k)) end
+local mixed=sample('repair')
+mixed.target='~WHERE|Test|Destination'
+assert(not pcall(engine.validate,mixed))
+mixed.mode='correct'
+check(mixed)
+mixed.target=nil
+check(mixed)
+local protected=photo(mixed)
+protected.raw.gps=nil
+assert(not engine.check(protected,mixed))
+protected.raw.gps=gps.decode('23.456000,1.000000')
+assert(not engine.check(protected,mixed))
+mixed.old=''
+assert(not pcall(engine.validate,mixed))
 assert(not journal.keywordIndex(cat)['~WHERE'])
 assert(not pcall(engine.moveIndex,{getKeywords=function()return {} end}))
 local root=index['~WHERE']
@@ -173,8 +187,8 @@ answer='ok';run();assert(message:find('expected GPS') and message:find('found em
 assert(mod('RecoveryJournal').load(jp)[1].after.gps=='')
 for _,ext in ipairs({'','.after','.applied'})do assert(os.remove(jp..ext))end
 -- Reproduce a host that only exposes new keyword objects after commit.
-sampleRow=sample('move');sampleRow.gps=nil;sampleRow.target='~WHERE|Test|Nested|New'
-secondRow=sample('move');secondRow.id='2';secondRow.target=sampleRow.target
+sampleRow=sample('repair');sampleRow.mode='correct';sampleRow.target='~WHERE|Test|Nested|New'
+secondRow=sample('repair');secondRow.mode='correct';secondRow.id='2'
 target=photo(sampleRow);second=photo(secondRow);entries={target,second}
 local queued,commits=nil,0
 function cat:createKeyword(name,_,_,parent)
@@ -190,14 +204,16 @@ function cat:withWriteAccessDo(_,fn)
 end
 sdk.LrDialogs.presentModalDialog=function(d)
     local v=d.contents.bind_to_object
-    v.audit=audit;v.single=false;v.mode='move';return 'ok'
+    v.audit=audit;v.single=false;v.mode='correct';return 'ok'
 end
 audit=true;run();assert(commits==0)
 audit=false;answer='cancel';run();assert(commits==0)
 answer='ok';run();assert(message:find('2 verified') and commits==3,message)
 local records=mod('RecoveryJournal').load(jp)
 for i,e in ipairs(records) do
-    assert(e.after['keyword:'..sampleRow.target] and not e.after['keyword:'..sampleRow.path])
+    assert(e.after.gps==sampleRow.gps)
+    if i==1 then assert(e.after['keyword:'..sampleRow.target] and not e.after['keyword:'..sampleRow.path])
+    else assert(e.after['keyword:'..sampleRow.path] and not e.after['keyword:'..sampleRow.target]) end
     journal.apply(entries[i],journal.plan(e,index))
     assert(journal.same(journal.capture(entries[i]),e.before))
 end
