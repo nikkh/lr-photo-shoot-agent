@@ -5,13 +5,22 @@ local Context=import 'LrFunctionContext'
 local Tasks=import 'LrTasks'
 local Paths=import 'LrPathUtils'
 local commands={
+    {title='Botanical Identification for Selected Photos...',value='BotanicalReview.lua'},
+    {title='Export Geographic Evidence...',value='ExportEvidence.lua'},
+    {title='Export GPS and Review Workload...',value='ExportWorkload.lua'},
+    {title='Open Review Queue',value='ReviewQueue.lua'},
+    {title='Resolve Review Issues...',value='ReviewActions.lua'},
+    {title='Set Photographic Intent...',value='SetIntent.lua'},
+    {title='Apply AI Ratings',value='ApplyAIRatings.lua'},
+    {title='Refresh Selected Photo Quality',value='RefreshQualitySelection.lua'},
+    {title='Acknowledge Photographic Opportunities',value='AcknowledgeOpportunity.lua'},
+    {title='Review Parent Keywords...',value='ReviewParentAssignments.lua'},
+    {title='Catalogue Maintenance...',value='CatalogueMaintenance.lua'},
+    {title='Manage Collections...',value='ManageCollections.lua'},
     {title='Geography — Approve locality GPS reference',value='ConfigureGeoReference.lua'},
-    {title='Quality — Catalogue Maintenance',value='CatalogueMaintenance.lua'},
     {title='Quality — Configure identification completeness',value='ConfigureSubjectCompleteness.lua'},
     {title='Quality — Audit entire catalogue subject keywords',value='AuditCatalogueQuality.lua'},
-    {title='Quality — Refresh selected subject keywords',value='RefreshQualitySelection.lua'},
     {title='Quality — Resolve selected intent from genre',value='ResolveIntentFromGenre.lua'},
-    {title='Quality — Review redundant parent assignments',value='ReviewParentAssignments.lua'},
     {title='Geography — Configure offline geographic database',value='ConfigureGeography.lua'},
     {title='Keywords — Preview unused keyword definitions',value='PreviewUnusedKeywords.lua'},
     {title='Keywords — Preview hierarchy restructuring',value='PreviewRestructure.lua'},
@@ -65,3 +74,4 @@ Tasks.startAsyncTask(function()
     end)
     if not ok then Dialogs.message('Photo Shoot Agent — administration failed',tostring(err),'critical') end
 end)
+
