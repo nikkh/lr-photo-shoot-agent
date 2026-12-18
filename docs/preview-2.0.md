@@ -1,4 +1,4 @@
-# Shoot Agent 2.0 Preview 11
+# Shoot Agent 2.0 Preview 12
 
 When one photo has a clear location replacement, **Use** shows the proposed change for you to check before choosing **Apply**. **Keep** immediately closes the warning and retains the existing location. **Specify different location…** lets you choose another place. All three preserve GPS. Skip photo leaves the question open.
 
@@ -14,11 +14,11 @@ This macOS preview uses the existing catalogue metadata and plug-in identifier. 
 
 ## Choose a different location
 
-1. On a location question, choose **Specify different location…**. This affects the displayed photo only, even when several photos are marked.
+1. Under **Specify different location…**, choose **This photo**, **Marked** or **All photos**. All includes every photo in the current group, including other thumbnail pages. On a single photo, click the location button directly.
 2. Type a place name or part of it. The list searches your current Lightroom location keywords. Add a county or country to narrow the results. Exact place names appear above places within them. A unique exact match or a single result is selected automatically. Check the choice before applying.
 3. For a missing place, search for and select its parent. Tick **Add a new place under the selected location** and enter just the new name.
-4. Check which keyword will be removed from the photo. The picker preselects the flagged keyword only when it is still directly assigned.
-5. Choose **Review change**. Check the proposed keyword and all four Lightroom location fields. Blank fields will be cleared. **Apply** saves the change and resolves this question. GPS stays unchanged. Cancel returns to the review.
+4. Check which keyword will be removed from the photo. The picker preselects a directly assigned flagged location or the sole shared location in a group. If current location keywords differ, mark a matching subset.
+5. Choose **Review change**. Check the proposed keyword and all four Lightroom location fields. Blank fields will be cleared. **Apply** sets the displayed fields on every targeted photo and closes the matching question. The group shares one recovery journal. Existing GPS pins stay unchanged and may still indicate the previous place. Cancel returns to the review.
 
 ## First five minutes
 
