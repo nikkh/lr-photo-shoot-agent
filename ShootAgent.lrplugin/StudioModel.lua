@@ -63,10 +63,11 @@ function M.projects(p)
     return names
 end
 function M.stats()
-    return {n=0,manual=0,strong=0,ai=0,aiStrong=0,review=0,edit=0,critique=0,other=0}
+    return {n=0,classified=0,manual=0,strong=0,ai=0,aiStrong=0,review=0,edit=0,critique=0,other=0}
 end
 function M.add(s,p)
     s.n=s.n+1
+    if (p:getPropertyForPlugin(_PLUGIN,'classifiedBatch') or '')~='' then s.classified=s.classified+1 end
     local rating=tonumber(p:getRawMetadata('rating')) or 0
     local ai=tonumber(p:getPropertyForPlugin(_PLUGIN,'aiRating')) or 0
     if rating>0 then s.manual=s.manual+1 end

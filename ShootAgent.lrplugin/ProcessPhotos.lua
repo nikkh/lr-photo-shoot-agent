@@ -8,24 +8,13 @@ T.startAsyncTask(function()
         import('LrFunctionContext').callWithContext('Process photographs',function(ctx)
             local f=V.osFactory()
             local props=import('LrBinding').makePropertyTable(ctx)
-            local catalog=import('LrApplication').activeCatalog()
-            local model=mod('StudioModel')
-            local s=model.stats()
-            if catalog:getTargetPhoto() then
-                for i,p in ipairs(catalog:getTargetPhotos()) do
-                    model.add(s,p)
-                    if i%100==0 then T.yield() end
-                end
-            end
             local options={
-                {title='Get editing advice and critique',value='CreativeExport'},
-                {title='Export for classification',value='ExportBatch'},
+                {title='Classify or reclassify selected photos',value='ExportBatch'},
                 {title='Import classification results',value='ApplyResults'}}
             local help={
-                CreativeExport=string.format('%d unlabelled for composition and crop advice\n%d yellow or green for constructive critique\n%d excluded (rejected, red, video or other labels)\n\nCreate a private ZIP for feedback in chat. No catalogue changes.',s.edit,s.critique,s.other),
-                ExportBatch='Export the selection for full classification using the existing workflow. Includes metadata, keywords and available GPS. The advice label rules do not apply here.',
-                ApplyResults='Choose a classification result to validate and apply in Lightroom. Creative feedback ZIPs are for use in chat only.'}
-            props.command='CreativeExport'
+                ExportBatch='Export one private ZIP with previews, metadata, keywords and available GPS. Include previously classified photos to refresh their recommendations and editing guidance.',
+                ApplyResults='Check the proposed changes and import the results. Editing guidance appears in the Photo Shoot Agent metadata panel. Develop settings stay unchanged.'}
+            props.command='ExportBatch'
             local function refresh() props.help=help[props.command] end
             props:addObserver('command',refresh);refresh()
             if D.presentModalDialog{title='Process photographs',actionVerb='Continue',contents=f:column{

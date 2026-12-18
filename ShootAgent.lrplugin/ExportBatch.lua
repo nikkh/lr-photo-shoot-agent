@@ -103,7 +103,12 @@ Tasks.startAsyncTask(function()
                 if type(source)~='string' and type(source.getName)=='function' then sourceNames[#sourceNames+1]=source:getName() end
             end
             row(manifest,{'SourceCollections',table.concat(sourceNames,' | ')})
+            local assessment=dofile(Paths.child(_PLUGIN.path,'Assessment.lua'))
+            local studio=dofile(Paths.child(_PLUGIN.path,'StudioModel.lua'))
             row(manifest,{'AssessmentRubric','pilot-2'})
+            row(manifest,{'EditingGuidanceSchema','1'})
+            row(manifest,{'AssessmentResultHeader',assessment.guidedHeader})
+            row(manifest,{'EditingGuidancePolicy',[[Complete all metadata classification as usual. Use AssessmentResultHeader for result-assessments.csv. Derive EditingGuidance afresh from each current preview, including reclassifications. Follow GuidanceStage in metadata.csv. For Editing advice (unlabelled), suggest a specific composition or crop decision and why. For Constructive critique (yellow or green), suggest one refinement to the current edit and why. If the frame works as it stands explain what to preserve. Use one short sentence, maximum 480 UTF-8 bytes, single line. Leave the field empty for all other stages. Keep guidance separate from keywords, captions, ratings and review issues.]]})
             row(manifest,{'EnrichmentVersion','enrichment-1'})
             row(manifest,{'AutoAttributeSchema','1'})
             row(manifest,{'DynamicKeywordSchema','1'})
@@ -171,15 +176,14 @@ Tasks.startAsyncTask(function()
             row(reviewSnapshot,{'PhotoID','Ledger'})
             local reviewContext=open('review-context.csv')
             row(reviewContext,{'PhotoID','IssueKey','Category','ProposedKeyword','IncorrectKeyword','Status','Reason'})
-            local assessment=dofile(Paths.child(_PLUGIN.path,'Assessment.lua'))
             local assessmentFile=open('assessment-state.csv')
             local assessmentHeader={'PhotoID'}
-            for _,k in ipairs(assessment.fields) do assessmentHeader[#assessmentHeader+1]=k end
+            for _,k in ipairs(assessment.guidedFields) do assessmentHeader[#assessmentHeader+1]=k end
             row(assessmentFile,assessmentHeader)
             local metadata=open('metadata.csv')
             local assignments=open('assignments.csv')
             local errors=open('errors.csv')
-            row(metadata,{'PhotoID','PhotoUUID','Filename','VirtualCopy','CaptureDate','Camera','Lens','FocalLength','Aperture','ShutterSpeed','ISO','FileType','Rating','Title','Caption','Latitude','Longitude','PreviewPath','Status'})
+            row(metadata,{'PhotoID','PhotoUUID','Filename','VirtualCopy','CaptureDate','Camera','Lens','FocalLength','Aperture','ShutterSpeed','ISO','FileType','Rating','Title','Caption','Latitude','Longitude','PreviewPath','Status','GuidanceStage'})
             row(assignments,{'PhotoID','KeywordPath'})
             row(errors,{'PhotoID','Field','Error'})
             local optionalErrors=0
@@ -283,7 +287,7 @@ Tasks.startAsyncTask(function()
                 row(metadata,{id,uuid,str(fmt('fileName')),str(raw('isVirtualCopy')),str(raw('dateTimeOriginalISO8601')),
                     str(fmt('cameraModel')),str(fmt('lens')),str(fmt('focalLength')),str(fmt('aperture')),
                     str(fmt('shutterSpeed')),str(fmt('isoSpeedRating')),str(raw('fileFormat')),str(raw('rating')),
-                    str(fmt('title')),str(fmt('caption')),lat,lon,relative,status})
+                    str(fmt('title')),str(fmt('caption')),lat,lon,relative,status,studio.stage(p)})
                 local priorColour=colour.read(p)
                 row(colourFile,{id,priorColour.imageColour,priorColour.backgroundColour,priorColour.secondaryColour})
                 local priorLocation=location.read(p)
@@ -306,9 +310,9 @@ Tasks.startAsyncTask(function()
                         end
                     end
                 end
-                local priorAssessment=assessment.read(p)
+                local priorAssessment=assessment.read(p,true)
                 local assessmentRow={id}
-                for _,k in ipairs(assessment.fields) do assessmentRow[#assessmentRow+1]=priorAssessment[k] end
+                for _,k in ipairs(assessment.guidedFields) do assessmentRow[#assessmentRow+1]=priorAssessment[k] end
                 row(assessmentFile,assessmentRow)
                 local assigned={}
                 for _,k in ipairs(p:getRawMetadata('keywords') or {}) do

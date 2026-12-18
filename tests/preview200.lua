@@ -455,50 +455,14 @@ sdk.LrProgressScope=function()return {setCancelable=noop,setPortionComplete=noop
 sdk.LrDialogs.presentModalDialog=function(d)assert(d.contents.bind_to_object.report);return 'cancel'end
 mod('PortfolioDashboard');mod('ShootDashboard')
 print('Preview menu, grouping, exceptions, navigation, stages, projects and dashboards passed')
--- Simulate the renderer and exercise the real ZIP commands in a temporary folder.
-local root=os.tmpname()
-os.remove(root);assert(lfs.mkdir(root))
-local message,revealed
-function cat:getTargetPhotos()return samples end
-sdk.LrDialogs.runOpenPanel=function()return {root} end
-sdk.LrDialogs.message=function(_,m,kind) assert(kind~='critical',m);message=m end
-sdk.LrShell={revealInShell=function(path)assert(message);revealed=path end}
-sdk.LrUUID={generateUUID=function()return '12345678' end}
-sdk.LrFileUtils={exists=function(p)return lfs.attributes(p,'mode')end,move=os.rename,createAllDirectories=function(p)
-    local parent=p:match('^(.*)/')
-    if not lfs.attributes(parent) then assert(lfs.mkdir(parent)) end
-    return lfs.mkdir(p)
-end}
-sdk.LrTasks.execute=function(cmd)
-    local status=os.execute(cmd);return (status==true or status==0) and 0 or 1
+local shown=false
+sdk.LrDialogs.presentModalDialog=function(d)
+    local options=d.contents[1].items
+    assert(#options==2 and options[1].value=='ExportBatch' and options[2].value=='ApplyResults')
+    assert(d.contents.bind_to_object.command=='ExportBatch')
+    shown=true
+    return 'cancel'
 end
-sdk.LrExportSession=function(opts)
-    assert(#opts.photosToExport==3)
-    local i=4
-    return {renditions=function()return function()
-        i=i-1
-        if i>0 then return i,{photo=opts.photosToExport[i],waitForRender=function()
-            local path=opts.exportSettings.LR_export_destinationPathPrefix..'/test.jpg'
-            local f=assert(io.open(path,'wb'));f:write(tostring(i));f:close()
-            return true,path
-        end}end
-    end end}
-end
-mod('CreativeExport')
-assert(revealed and lfs.attributes(revealed,'size')>0)
-local path=revealed:match('^(.*)/')
-local function contents(file)
-    local f=assert(io.open(path..'/'..file,'rb'));local text=f:read('*a');f:close();return text
-end
-local csv=contents('feedback.csv')
-assert(csv:find('0001.jpg,none,Editing advice',1,true) and csv:find('0002.jpg,yellow,Constructive critique',1,true) and csv:find('0003.jpg,green,Constructive critique',1,true))
-for i=1,3 do
-    local file='previews/000'..i..'.jpg'
-    assert(contents(file)==tostring(i));os.remove(path..'/'..file)
-end
-assert(contents('Local-index.csv'):find('test1.jpg',1,true))
-assert(sdk.LrTasks.execute("/usr/bin/unzip -Z1 '"..revealed.."' | grep -q 'Local-index'")~=0)
-os.remove(path..'/Local-index.csv')
-os.remove(revealed);os.remove(path..'/feedback.csv');os.remove(path..'/Instructions.txt')
-assert(lfs.rmdir(path..'/previews'));assert(lfs.rmdir(path..'/render'));assert(lfs.rmdir(path));assert(lfs.rmdir(root))
-print('Mixed feedback ZIP, reverse render order and Finder handoff passed')
+mod('ProcessPhotos')
+assert(shown)
+print('Single classification workflow passed')

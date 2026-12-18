@@ -1,4 +1,4 @@
-# Shoot Agent 2.0 Preview 12
+# Shoot Agent 2.0 Preview 13
 
 When one photo has a clear location replacement, **Use** shows the proposed change for you to check before choosing **Apply**. **Keep** immediately closes the warning and retains the existing location. **Specify different location…** lets you choose another place. All three preserve GPS. Skip photo leaves the question open.
 
@@ -22,15 +22,17 @@ This macOS preview uses the existing catalogue metadata and plug-in identifier. 
 
 ## First five minutes
 
-1. In Library Grid, select an unlabelled photograph and a yellow or green photograph. Open Library → Plug-in Extras → Process photographs. Choose Get editing advice and critique. Save to a private folder.
-2. After OK, Finder selects the feedback ZIP. Upload just that ZIP in chat and ask for the feedback described in Instructions.txt. Local-index.csv beside it maps the numbered JPEGs to Lightroom names. The images themselves may be private. The ZIP includes rendered previews, labels and the instructions. It omits the local index and catalogue keyword hierarchy.
+1. Select new or previously classified photos together in Grid. Choose **Library → Plug-in Extras → Process photographs → Classify or reclassify selected photos**. Save the batch to a private folder. After OK, Finder selects the ZIP. It includes previews, metadata, keywords and available GPS.
+2. Send that ZIP for full classification. Use **Process photographs → Import classification results** to check and apply the returned results. Find **Editing guidance** in the **Photo Shoot Agent** view of the Metadata panel. Re-export after editing to get fresh recommendations based on the current preview.
 3. Select a handful of photos in Outstanding Issues and open Review decisions. Check whether the large preview, EXIF, title, keywords, ratings and question match as you click thumbnails. Previous and Next move within the group. Use the top list to switch groups. Close to end the session.
 4. For one shared issue, try Mark group and uncheck an exception. This marks the entire group across pages. Choose the marked action to exclude unchecked photos. Check the count first. Use manual resolution only when the issue is already corrected. The command can change review records. Shared keyword approval may add a keyword. Cancelling a keyword confirmation returns to the same photo.
 5. Open Shoot dashboard for the selected shoot. Portfolio dashboard summarises picked green stills by project and capture year. A photo in two projects counts once in the overall total. Rating percentages omit unassessed photos. A high rating does not confer portfolio membership.
 
 ## Scope
 
-Feedback uses colour as a workflow hint, not a Develop history check. Unlabelled frames receive composition and cropping advice. Yellow and green frames receive critique. Red, rejected, blue, purple and video items are excluded from this route. Classification export and results import remain separate choices within Process photographs. Never import a feedback ZIP as classification results.
+Each new classification includes one short suggestion for eligible photos. Unlabelled photos receive composition or cropping advice and stay unlabelled. Yellow and green photos receive a suggestion for refining the current edit. Eligible yellow photos still turn green on import. Guidance leaves Develop settings and Lightroom stars alone. Older batches can still be imported without supplying guidance.
+
+For new batches, follow the manifest’s AssessmentResultHeader and EditingGuidancePolicy. Append EditingGuidance to result-assessments.csv using GuidanceStage from metadata.csv. No separate feedback file is needed.
 
 Photos with a single matching question can be reviewed together. Use Review individually for corrections or multiple questions. Marks last for the current session only. Administration retains the earlier review controls.
 
