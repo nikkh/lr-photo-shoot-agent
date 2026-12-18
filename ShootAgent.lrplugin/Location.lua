@@ -68,8 +68,8 @@ function M.propose(old,r,o,manifest,exact,exported,current)
     end
     return t,path
 end
--- Review defaults are suggestions, not automatic geocoding. UK paths have
--- an extra constituent-country level. Elsewhere hierarchy depth varies.
+-- English paths include a county layer. In the other UK branches the
+-- constituent country is the region and the next node is the locality.
 -- Preserve a pre-existing lower-level value only when the higher levels agree.
 function M.reviewDefaults(path, prior)
     local parts={}
@@ -79,11 +79,8 @@ function M.reviewDefaults(path, prior)
     for _,k in ipairs(M.fields) do out[k]='' end
     out.country=parts[2]
     local first=3
-    if parts[2]=='United Kingdom' and
-        ({England=true,Scotland=true,Wales=true,['Northern Ireland']=true})[parts[3]] then
+    if parts[2]=='United Kingdom' and parts[3]=='England' and parts[4] then
         first=4
-        -- With no county or locality, the constituent country is useful.
-        if not parts[first] then out.state=parts[3] end
     end
     if parts[first] then out.state=parts[first] end
     if parts[first+1] then out.city=parts[first+1] end
@@ -107,3 +104,4 @@ function M.write(p,t)
     end
 end
 return M
+
