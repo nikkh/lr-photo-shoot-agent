@@ -140,6 +140,7 @@ end
 mod('VisualReview');assert(called)
 -- Four photos, navigation to the fourth and back to the first, then Next and one decision.
 function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
+photos[2].props.editingGuidance=string.rep('Example guidance. ',20)..'End of suggestion.'
 local step=0
 sdk.LrDialogs.presentModalDialog=function(d)
     active=d.contents;stopped=nil;step=step+1
@@ -160,6 +161,11 @@ sdk.LrDialogs.presentModalDialog=function(d)
     sdk.LrDialogs.message=function(_,body)history=body end
     controls['Show details']()
     assert(history and not history:find('Thumbnail clicks'))
+    assert(history:find(photos[2].props.editingGuidance,1,true))
+    handler(strip[1][1])
+    controls['Show details']()
+    assert(not history:find('Editing guidance'))
+    handler(strip[2][1])
     sdk.LrDialogs.message=message
     handler({photo=photos[3]})
     inspect(d,3,4)

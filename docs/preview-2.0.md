@@ -1,4 +1,6 @@
-# Shoot Agent 2.0 Preview 13
+# Shoot Agent 2.0 Preview 14
+
+Find **Editing guidance** under **AI Cleanliness / 10** in the Photo Shoot Agent Metadata panel. The field now uses the same editable text format as the assessment rationale. Reclassification replaces any manual edits to guidance. For photos in **Review decisions**, click **Show details** to read the full suggestion. Previously imported guidance is already available.
 
 When one photo has a clear location replacement, **Use** shows the proposed change for you to check before choosing **Apply**. **Keep** immediately closes the warning and retains the existing location. **Specify different location…** lets you choose another place. All three preserve GPS. Skip photo leaves the question open.
 

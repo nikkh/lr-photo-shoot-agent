@@ -28,7 +28,7 @@ return {
   { 'com.nikkh.lr-photo-shoot-agent.aiExposure' },
   { 'com.nikkh.lr-photo-shoot-agent.aiImpact' },
   { 'com.nikkh.lr-photo-shoot-agent.aiCleanliness' },
-  { 'com.nikkh.lr-photo-shoot-agent.editingGuidance', height_in_lines=3 },
+  { 'com.nikkh.lr-photo-shoot-agent.editingGuidance', height_in_lines=6 },
   { 'com.nikkh.lr-photo-shoot-agent.aiRationale', height_in_lines=4 },
   { 'com.nikkh.lr-photo-shoot-agent.aiRubric' },
   { 'com.nikkh.lr-photo-shoot-agent.aiAssessmentDate' },
