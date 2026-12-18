@@ -12,7 +12,7 @@ end
 local function photo(i,label)
     local p={localIdentifier=i,raw={colorNameForLabel=label or 'green',pickStatus=1,keywords={}},props={}}
     function p:getRawMetadata(k)return self.raw[k]end
-    function p:getFormattedMetadata(k)if k=='fileName' then return 'test'..i..'.jpg' end end
+    function p:getFormattedMetadata(k)if k=='fileName' then return 'test'..i..'.jpg' elseif k=='isoSpeedRating' then return i==1 and 'ISO 320' or '320' end end
     function p:getPropertyForPlugin(_,k)return self.props[k]end
     function p:setPropertyForPlugin(_,k,v)self.props[k]=v end
     ledger.write(p,{issue('example')})
@@ -56,19 +56,40 @@ sdk.LrView={bind=function(v)return v end,osFactory=function()
         return v
     end end})
 end}
-sdk.LrDialogs={message=function(_,m)error(m)end,presentModalDialog=function(d)
+local frameNo,active,stopped=0,nil,nil
+local function inspect(d,id,n)
     local v=d.contents.bind_to_object
-    assert(v.photo==photos[1])
-    controls['Mark group']()
-    v.mark2=false
-    for i=1,5 do controls.Next() end
-    assert(v.photo==photos[6] and v.mark1 and not v.show3)
-    v.mark1=false
-    controls.Previous()
-    assert(not v.mark2 and v.total=='5 marked in this group')
-    v.group=2;assert(v.total=='0 marked in this group')
-    v.group=1;assert(v.total=='5 marked in this group')
-    v.action='resolve';return 'ok'
+    local left=d.contents[2][1]
+    assert(left[1].photo==photos[id] and v.counter:find('test'..id..'.jpg',1,true))
+    assert(v.info:match('ISO 320$') and not v.info:find('ISO ISO'))
+    assert(#left[3]==n)
+    return v,left[3]
+end
+sdk.LrDialogs={message=function(_,m)error(m)end,stopModalWithResult=function(root,result)
+    assert(root==active and not stopped);stopped=result
+end,presentModalDialog=function(d)
+    active=d.contents;stopped=nil
+    frameNo=frameNo+1
+    local v,strip=inspect(d,({1,5,6,5,8,1})[frameNo],({5,5,2,5,1,5})[frameNo])
+    if frameNo==1 then
+        controls['Mark group']()
+        v.mark2=false
+        strip[5][1].mouse_down()
+    elseif frameNo==2 then controls.Next()
+    elseif frameNo==3 then
+        assert(v.mark6 and v.mark7)
+        v.mark6=false;controls.Previous()
+    elseif frameNo==4 then
+        assert(not v.mark2 and v.total=='5 marked in this group')
+        v.group=2
+    elseif frameNo==5 then
+        assert(v.total=='0 marked in this group')
+        v.group=1
+    else
+        assert(v.total=='5 marked in this group')
+        v.action='resolve';return 'ok'
+    end
+    return assert(stopped)
 end}
 local real=dofile
 local called=false
@@ -81,6 +102,26 @@ function dofile(path)
     return real(path)
 end
 mod('VisualReview');assert(called)
+-- Four photos, navigation to the fourth and back to the first, then one decision.
+function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
+local step=0
+sdk.LrDialogs.presentModalDialog=function(d)
+    active=d.contents;stopped=nil;step=step+1
+    local v,strip=inspect(d,step==2 and 4 or 1,4)
+    for i=1,4 do assert(strip[i][1].photo==photos[i])end
+    if step==3 then return 'ok' end
+    strip[step==1 and 4 or 1][1].mouse_down()
+    return assert(stopped)
+end
+called=false
+function dofile(path)
+    if path:match('/Review.lua$') then return {sharedEligible=function()return true end,run=function(mode,list)
+        assert(mode=='individual' and #list==1 and list[1]==photos[1]);called=true
+    end} end
+    return real(path)
+end
+mod('VisualReview');assert(called and step==3)
+print('Four-photo preview, thumbnail count, ISO and individual decision target passed')
 dofile=real
 local noop=function()end
 sdk.LrProgressScope=function()return {setCancelable=noop,setPortionComplete=noop,isCanceled=function()return false end,done=noop}end

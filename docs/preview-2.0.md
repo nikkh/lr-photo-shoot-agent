@@ -1,4 +1,6 @@
-# Shoot Agent 2.0 Preview 1
+# Shoot Agent 2.0 Preview 2
+
+This preview rebuilds the native photo view on navigation. You may see a brief redraw. The filename, large image and arrow beneath the thumbnail should always agree. Check this before continuing.
 
 This macOS preview uses the existing catalogue metadata and plug-in identifier. Keep the previous installation in its own folder. Back up the catalogue, disable the old copy in Lightroom Classic Plug-in Manager and add the extracted ShootAgent.lrplugin. Enable only one copy at a time. To return to the earlier build, disable this one and re-enable the old copy. Switching versions does not undo decisions.
 
