@@ -126,7 +126,7 @@ local function run(ctx)
             row(copy.isLocation(r) and 'Keep current location' or 'Mark as resolved','resolve')
         end
         if copy.isLocation(r) then
-            actions[#actions+1]=button('Specify different location…','location','one',panelWidth)
+            row('Specify different location…','location')
         end
         if not replacement then
             actions[#actions+1]=f:row{spacing=gap,
@@ -279,7 +279,7 @@ local function run(ctx)
         if mode~='skip' then
             local check=mode=='keepLocation' and r.incorrect or (mode=='resolve' and quick or nil)
             local done=review.runNow(mode,photos,snapshots,check,r.key)
-            if mode=='individual' or mode=='location' or mode=='useLocation' then
+            if mode=='individual' or (mode=='location' and scope=='one') or mode=='useLocation' then
                 local fresh=model.group({p},issues,copy.question)[1]
                 if fresh then
                     if fresh.count<g.count then groups[group]=fresh;return {group=group,pos=1} end

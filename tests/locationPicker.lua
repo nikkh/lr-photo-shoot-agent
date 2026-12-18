@@ -143,3 +143,69 @@ local nation,town=copy.localityDefault('~WHERE|United Kingdom|Scotland|Exampleto
 assert(nation=='Scotland' and town=='Exampletown')
 assert(not copy.localityDefault('~WHERE|United Kingdom|England|Example County','GPS candidate Exampletown and harbour scene.'))
 print('Use, keep, stale location, short locality path and GPS protection passed')
+
+-- Real review and picker logic with five independent photo records.
+local group,probes={},{}
+local groupIssue={key='gps-repeated-test',category='Metadata conflict',status='Open',reason='Check location',incorrect='',proposed=''}
+for i=1,5 do
+    local photo=setmetatable({data={gpsStatus='Approximate GPS'},gps={latitude=i,longitude=2},keywords={old},city='Old Town',localIdentifier=i},{__index=p})
+    ledger.write(photo,{groupIssue})
+    group[i]=photo
+end
+local function batch(list)
+    local snapshots={}
+    for i,photo in ipairs(list) do snapshots[i]=model.read(photo) end
+    return review.runNow('location',list,snapshots,nil,groupIssue.key)
+end
+local expected=5
+local testMode='cancel'
+local notices=0
+function dialogs.message(title)
+    assert(title=='Different location keywords')
+    notices=notices+1
+end
+function dialogs.presentModalDialog(d)
+    local props=d.contents.bind_to_object
+    if d.title=='Specify different location' then
+        probes.picker=(probes.picker or 0)+1
+        assert(props.old==r.incorrect and d.contents[1].title:find(expected..' photos'))
+        props.query='North Port';props.observers.query()
+        assert(props.choice==base..'North County|Port')
+        return 'ok'
+    end
+    assert(d.title=='Confirm geographic metadata' and d.actionVerb=='Apply to '..expected..' photos')
+    assert(d.contents[3].title:find('Old Town') and d.contents[5].title:find('approximate GPS'))
+    probes.preview=(probes.preview or 0)+1
+    if testMode=='cancel' then return 'cancel' end
+    if testMode=='stale' then group[5].city='Changed' end
+    return 'ok'
+end
+assert(not batch(group) and prepared==4)
+group[5].keywords={port}
+assert(not batch(group) and notices==1 and prepared==4)
+group[5].keywords={old}
+testMode='stale'
+assert(not pcall(batch,group))
+group[5].city='Old Town'
+for _,photo in ipairs(group) do
+    assert(photo.keywords[1]==old and ledger.unpack(ledger.read(photo))[1].status=='Open')
+end
+testMode='apply'
+expected=2
+assert(batch({group[2],group[4]}))
+for i,photo in ipairs(group) do
+    assert(photo.keywords[1]==(i%2==0 and port or old))
+    assert(ledger.unpack(ledger.read(photo))[1].status==(i%2==0 and 'Resolved' or 'Open'))
+    photo.keywords={old};photo.city='Old Town'
+    ledger.write(photo,{groupIssue})
+end
+expected=5
+probes={}
+local previous=finished
+assert(batch(group))
+assert(probes.picker==1 and probes.preview==1 and finished==previous+1)
+for i,photo in ipairs(group) do
+    assert(photo.keywords[1]==port and photo.city=='Port' and photo.gps.latitude==i and photo.gps.longitude==2)
+    assert(ledger.unpack(ledger.read(photo))[1].status=='Resolved')
+end
+print('Five-photo location replacement, subset, GPS, cancellation, mixed and stale checks passed')

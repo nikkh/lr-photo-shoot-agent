@@ -31,7 +31,8 @@ function M.matches(places,query)
     end
     return exact,selected
 end
-function M.choose(p,issue,index,allowed,assigned)
+function M.choose(p,issue,index,allowed,assigned,count)
+    count=count or 1
     local places,current,known={},{},{}
     local old=''
     for path,k in pairs(index) do
@@ -59,6 +60,7 @@ function M.choose(p,issue,index,allowed,assigned)
     import('LrFunctionContext').callWithContext('Choose location',function(ctx)
         local props=import('LrBinding').makePropertyTable(ctx)
         props.query='';props.child='';props.create=false
+        if #current==1 and old=='' and (count>1 or issue.key:match('^gps%-repeated')) then old=current[1].value end
         props.old=old
         table.insert(current,1,{title='Keep existing location keywords',value=''})
         local function filter()
@@ -77,7 +79,7 @@ function M.choose(p,issue,index,allowed,assigned)
             return f:static_text{title=title,width=485}
         end
         local rows={spacing=9,bind_to_object=props,
-            f:static_text{title=p:getFormattedMetadata('fileName') or '',font='<system/bold>'},
+            f:static_text{title=count>1 and ('Choose one location for '..count..' photos') or p:getFormattedMetadata('fileName') or '',font='<system/bold>'},
             text('Search existing locations by place, county or country'),
             f:edit_field{value=bind('query'),immediate=true,width=485},
             f:popup_menu{items=bind('results'),value=bind('choice'),width=485},
@@ -85,7 +87,7 @@ function M.choose(p,issue,index,allowed,assigned)
             f:checkbox{title='Add a new place under the selected location',value=bind('create')},
             f:edit_field{value=bind('child'),enabled=bind('create'),immediate=true,width=485}}
         if #current>1 then
-            rows[#rows+1]=text('Location keyword to remove from this photo')
+            rows[#rows+1]=text(count>1 and 'Location keyword to remove from all selected photos' or 'Location keyword to remove from this photo')
             rows[#rows+1]=f:popup_menu{items=current,value=bind('old'),width=485}
         end
         rows[#rows+1]=text('Review the change before applying it. GPS stays unchanged.')

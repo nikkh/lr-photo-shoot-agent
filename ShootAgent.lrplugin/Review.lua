@@ -370,6 +370,34 @@ function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
                 assert(explicit and #explicit==1 and locationQuestion,'Missing current location')
                 mode='resolve'
             end
+            if mode=='location' and explicit and #explicit>1 then
+                local batch={}
+                local copy=dofile(Paths.child(_PLUGIN.path,'ReviewCopy.lua'))
+                local question
+                for i,p in ipairs(explicit) do
+                    local records=issues.load(p,snapshots[i])
+                    local chosen
+                    for _,issue in ipairs(records) do
+                        if issue.status=='Open' then
+                            assert(not chosen and issue.key==issueKey and copy.isLocation(issue),'Review these photos separately.')
+                            chosen=issue
+                        end
+                    end
+                    assert(chosen,'Location review changed. Reopen Review decisions.')
+                    local text=copy.question(p,chosen)
+                    if question and text~=question then
+                        Dialogs.message('Different location keywords','The locations no longer match. Reopen Review decisions to refresh the groups.','info')
+                        return
+                    end
+                    question=text
+                    batch[i]={photo=p,original=snapshots[i],records=records,chosen=chosen}
+                end
+                local first=batch[1]
+                local proposal,old=suggestions.chooseLocation(catalog,first.photo,first.chosen,batch)
+                if not proposal then return end
+                return suggestions.apply(catalog,first.photo,first.original,first.records,first.chosen,
+                    proposal,old,read,same,writeGate,label,batch)
+            end
             if mode=='location' or mode=='useLocation' then
                 assert(explicit and #explicit==1,'Choose one photograph')
                 local p=explicit[1]

@@ -381,35 +381,43 @@ assert(attempts==2)
 dofile=real
 function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
 print('Cancelled decision retains marks, remaining question shown individually')
--- With both photos marked, location changes must target only the preview.
+-- This photo targets only the preview even when both are marked.
 pair[2].raw.gps.latitude=1
 function cat:getTargetPhotos()return pair end
 local picked=0
 function dofile(path)
     if path:match('/Review.lua$') then return {sharedEligible=function()return false end,
         runNow=function(mode,list,snapshots,quick,key)
-            assert(mode=='location' and #list==1 and list[1]==pair[2] and #snapshots==1)
-            assert(not quick and key==warning.key)
+            assert(mode=='location' and #list==#snapshots and not quick and key==warning.key)
             picked=picked+1
+            if picked==1 then assert(#list==1 and list[1]==pair[2])
+            elseif picked==2 then assert(#list==1 and list[1]==pair[1])
+            else assert(#list==2 and list[1]==pair[1] and list[2]==pair[2]);return true end
         end} end
     return real(path)
 end
 sdk.LrDialogs.presentModalDialog=function(d)
     active=d.contents;stopped=nil
     local v=d.contents.bind_to_object
-    if picked>0 then
+    local buttons=scopes(d,'Specify different location…')
+    if picked==0 then
+        controls['Mark group']()
+        controls.Next()
+        buttons[1].action()
+    elseif picked==1 then
         assert(v.mark1 and v.mark2 and v.visible2)
-        return 'cancel'
+        v.mark2=false
+        buttons[2].action()
+    else
+        assert(v.mark1 and not v.mark2 and v.visible2)
+        buttons[3].action()
     end
-    controls['Mark group']()
-    controls.Next()
-    controls['Specify different location…']()
     return assert(stopped)
 end
-mod('VisualReview');assert(picked==1)
+mod('VisualReview');assert(picked==3)
 dofile=real
 function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
-print('Location picker targets the current photo only and retains marks on cancel')
+print('Location picker routes this photo, marked and all, retaining marks on cancellation')
 -- Single location replacement shows only the three relevant choices.
 local lone=photo(202)
 lone.raw.keywords={city}

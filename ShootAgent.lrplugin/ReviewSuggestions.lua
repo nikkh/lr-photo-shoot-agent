@@ -141,11 +141,39 @@ function M.suggest(catalog,p,r)
     if old and not assigned(p,idx[old]) then old=nil end
     return {proposed=new or '',incorrect=old or '',alreadyAssigned=new and idx[new] and assigned(p,idx[new]) or false}
 end
-function M.chooseLocation(catalog,p,issue)
-    local picker=dofile(Paths.child(_PLUGIN.path,'LocationPicker.lua'))
-    return picker.choose(p,issue,index(catalog),allowed,assigned)
+local function locationKeys(p,paths)
+    local names={}
+    for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
+        local path=paths[k.localIdentifier]
+        if path then names[#names+1]=path end
+    end
+    table.sort(names)
+    return table.concat(names,'\n')
 end
-function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,gate,label)
+local function locationIndex(idx)
+    local paths={}
+    for path,k in pairs(idx) do
+        if path:match('^~WHERE|') then paths[k.localIdentifier]=path end
+    end
+    return paths
+end
+function M.chooseLocation(catalog,p,issue,batch)
+    local picker=dofile(Paths.child(_PLUGIN.path,'LocationPicker.lua'))
+    local idx=index(catalog)
+    if batch then
+        local paths=locationIndex(idx)
+        local common=locationKeys(p,paths)
+        for _,entry in ipairs(batch) do
+            entry.locations=locationKeys(entry.photo,paths)
+            if entry.locations~=common then
+                Dialogs.message('Different location keywords','Mark photos with the same current location and try again. No changes made.','info')
+                return
+            end
+        end
+    end
+    return picker.choose(p,issue,idx,allowed,assigned,batch and #batch)
+end
+function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,gate,label,batch)
     assert(allowed(proposal),'Invalid or protected proposed path')
     local idx=index(catalog)
     local old=incorrect~='' and assert(idx[incorrect],'Incorrect keyword missing') or nil
@@ -153,15 +181,41 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
         assert(allowed(incorrect) and incorrect~=proposal and incorrect:match('^[^|]+')==proposal:match('^[^|]+') and assigned(p,old),'Invalid replacement')
     end
     local geo=proposal:match('^~WHERE|')~=nil
+    local entries=batch or {{photo=p,original=original,records=records,chosen=chosen}}
+    local photos,mixed={},{}
+    local approximate=false
     local values,prior
+    assert(not batch or geo,'Only geographic corrections can be shared')
+    for i,entry in ipairs(entries) do
+        local photo=entry.photo
+        photos[i]=photo
+        if geo then
+            entry.prior=location.read(photo)
+            prior=prior or entry.prior
+            for _,k in ipairs(location.fields) do
+                if prior[k]~=entry.prior[k] then mixed[k]=true end
+            end
+            if photo:getPropertyForPlugin(_PLUGIN,'gpsStatus')=='Approximate GPS' then approximate=true end
+        end
+    end
+    local function checkEntries(live)
+        local paths=batch and locationIndex(live)
+        for _,entry in ipairs(entries) do
+            local photo=entry.photo
+            assert(same(read(photo),entry.original),'Review changed')
+            if geo then assert(location.same(location.read(photo),entry.prior),'Native location changed') end
+            if batch then assert(locationKeys(photo,paths)==entry.locations,'Location keywords changed') end
+            if old then assert(live[incorrect] and live[incorrect].localIdentifier==old.localIdentifier and assigned(photo,old),'Original assignment changed') end
+        end
+    end
+    checkEntries(idx)
     local missing={}
     local q=proposal
     while not idx[q] do missing[#missing+1]=q; q=assert(q:match('^(.*)|[^|]+$'),'Managed root missing') end
     local summary='Assign: '..proposal..'\nRemove: '..(incorrect~='' and incorrect or '(none)')..'\nNew definitions: '..#missing
     if geo then
         local picker=dofile(Paths.child(_PLUGIN.path,'LocationPicker.lua'))
-        prior=location.read(p)
-        local defaults=location.reviewDefaults(proposal,prior)
+        local defaults=location.reviewDefaults(proposal,next(mixed) and {} or prior)
         -- A short UK hierarchy can end in a locality rather than a county.
         local copy=dofile(Paths.child(_PLUGIN.path,'ReviewCopy.lua'))
         local nation,place=copy.localityDefault(proposal,chosen.reason)
@@ -179,15 +233,18 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
             for _,k in ipairs(location.fields) do props[k]=defaults[k] end
             local f=Views.osFactory()
             local rows={bind_to_object=props,spacing=f:control_spacing(),
-                f:static_text{title=p:getFormattedMetadata('fileName') or '',font='<system/bold>'},
+                f:static_text{title=batch and ('Apply one location to '..#photos..' photos') or p:getFormattedMetadata('fileName') or '',font='<system/bold>'},
                 f:static_text{title=(#missing>0 and 'Create and assign — ' or 'Assign — ')..picker.label(proposal),width_in_chars=75,height_in_lines=2},
-                f:static_text{title=incorrect~='' and 'Remove from photo — '..picker.label(incorrect) or 'Keep existing location keywords',width_in_chars=75,height_in_lines=2},
+                f:static_text{title=incorrect~='' and (batch and 'Remove from each photo — ' or 'Remove from photo — ')..picker.label(incorrect) or 'Keep existing location keywords',width_in_chars=75,height_in_lines=2},
                 f:static_text{title='Check these fields. Blank fields will be cleared. GPS stays unchanged.',width_in_chars=75}}
+            if approximate then
+                rows[#rows+1]=f:static_text{title='An approximate GPS pin may still point to the previous location.',width_in_chars=75}
+            end
             for _,k in ipairs(location.fields) do
-                rows[#rows+1]=f:static_text{title=labels[k]..' (current: '..(prior[k]~='' and prior[k] or '(blank)')..')',width_in_chars=75}
+                rows[#rows+1]=f:static_text{title=labels[k]..' (current: '..(mixed[k] and 'varies across photos' or prior[k]~='' and prior[k] or '(blank)')..')',width_in_chars=75}
                 rows[#rows+1]=f:edit_field{value=Views.bind(k),immediate=true,width_in_chars=55}
             end
-            if Dialogs.presentModalDialog{title='Confirm geographic metadata',contents=f:column(rows),actionVerb='Apply'}=='ok' then
+            if Dialogs.presentModalDialog{title='Confirm geographic metadata',contents=f:column(rows),actionVerb=batch and ('Apply to '..#photos..' photos') or 'Apply'}=='ok' then
                 values={}
                 for _,k in ipairs(location.fields) do values[k]=props[k] or ''; assert(#values[k]<=160 and not values[k]:find('[%c]'),'Invalid location field') end
             end
@@ -202,13 +259,13 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
         if not selected then return end
         root=selected[1]
     end
-    local journal=recovery.prepare(root,{p},'Human review keyword and location correction')
+    local journal=recovery.prepare(root,photos,'Human review keyword and location correction')
     for i=#missing,1,-1 do
         local path=missing[i]
         gate(catalog,'Create approved keyword definition',function()
             recovery.verifyBefore(journal)
             local live=index(catalog)
-            assert(same(read(p),original),'Review changed')
+            checkEntries(live)
             assert(not live[path],'Keyword appeared since confirmation')
             local parent,name=path:match('^(.*)|([^|]+)$')
             local k=assert(live[parent],'Missing parent')
@@ -221,27 +278,36 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
     end
     gate(catalog,'Apply human review correction',function()
         recovery.verifyBefore(journal)
-        assert(same(read(p),original),'Review changed')
         local live=index(catalog)
         local target=assert(live[proposal],'Proposed keyword missing')
         if idx[proposal] then assert(target.localIdentifier==idx[proposal].localIdentifier,'Selected keyword changed') end
-        if geo then assert(location.same(location.read(p),prior),'Native location changed') end
-        if old then assert(live[incorrect] and live[incorrect].localIdentifier==old.localIdentifier and assigned(p,old),'Original assignment changed'); p:removeKeyword(old) end
-        if not assigned(p,target) then p:addKeyword(target) end
-        if geo then
-            for _,k in ipairs(location.fields) do if prior[k]~=values[k] then p:setRawMetadata(location.sdkKey(k),values[k]) end end
+        -- Validate the full selection before changing the first photo.
+        checkEntries(live)
+        for _,entry in ipairs(entries) do
+            local photo,issue=entry.photo,entry.chosen
+            if old then photo:removeKeyword(old) end
+            if not assigned(photo,target) then photo:addKeyword(target) end
+            if geo then
+                for _,k in ipairs(location.fields) do
+                    if entry.prior[k]~=values[k] then photo:setRawMetadata(location.sdkKey(k),values[k]) end
+                end
+            end
+            issue.status='Resolved'
+            issue.decisionDate=os.date('%Y-%m-%d')
+            issue.resolutionEvidence=(issue.resolutionEvidence or '')..'\nHuman approved: '..proposal..'; removed: '..incorrect
+            issues.write(photo,entry.records)
         end
-        chosen.status='Resolved'
-        chosen.decisionDate=os.date('%Y-%m-%d')
-        chosen.resolutionEvidence=(chosen.resolutionEvidence or '')..'\nHuman approved: '..proposal..'; removed: '..incorrect
-        issues.write(p,records)
     end)
     local live=index(catalog)
-    assert(assigned(p,assert(live[proposal])) and (not old or not assigned(p,old)),'Assignment verification failed')
-    if geo then assert(location.same(location.read(p),values),'Location verification failed') end
-    assert(issues.read(p)==issues.pack(records),'Review verification failed')
+    for _,entry in ipairs(entries) do
+        local photo=entry.photo
+        assert(assigned(photo,assert(live[proposal])) and (not old or not assigned(photo,old)),'Assignment verification failed')
+        if geo then assert(location.same(location.read(photo),values),'Location verification failed') end
+        assert(issues.read(photo)==issues.pack(entry.records),'Review verification failed')
+    end
     recovery.finish(journal)
-    dofile(Paths.child(_PLUGIN.path,'QualityIndex.lua')).refresh(catalog,{p})
+    dofile(Paths.child(_PLUGIN.path,'QualityIndex.lua')).refresh(catalog,photos)
+    return true
 end
 return M
 
