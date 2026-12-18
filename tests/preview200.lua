@@ -56,6 +56,25 @@ sdk.LrView={bind=function(v)return v end,osFactory=function()
         return v
     end end})
 end}
+-- Locate each scope relative to its action heading, since the two
+-- keyword rows deliberately share the same three button captions.
+local function scopes(d,label)
+    local panel=d.contents[2][2]
+    for _,section in ipairs(panel) do
+        for _,row in ipairs(section) do
+            if row[1] and row[1].title==label then
+                local buttons=row[2]
+                assert(section.spacing>=14 and row.spacing>=10 and buttons.spacing>=14)
+                assert(#buttons==3 and buttons[1].title=='This photo')
+                assert(buttons[2].title=='markedTitle' and buttons[2].enabled=='hasMarks')
+                assert(buttons[1].width==buttons[2].width and buttons[2].width==buttons[3].width)
+                assert(3*buttons[1].width+2*buttons.spacing==372)
+                return buttons
+            end
+        end
+    end
+    error('Missing action '..label)
+end
 local frameNo,active,stopped=0,nil,nil
 local function inspect(d,id,n)
     local v=d.contents.bind_to_object
@@ -102,7 +121,8 @@ end,presentModalDialog=function(d)
         if frameNo==4 then inspect(d,2,2);return 'cancel' end
         local v=inspect(d,1,5)
         assert(v.total=='5 marked in this group')
-        controls['Decline marked']()
+        assert(v.markedTitle=='Marked (5)')
+        scopes(d,'Decline keyword')[2].action()
         return assert(stopped)
     end
     return assert(stopped)
@@ -162,7 +182,7 @@ sdk.LrDialogs.presentModalDialog=function(d)
     strip[4][1].mouse_down(strip[2][1])
     inspect(d,2,4)
     assert(v.total=='0 marked in this group')
-    controls['Approve this photo']()
+    scopes(d,'Approve keyword')[1].action()
     return assert(stopped)
 end
 called=false
@@ -272,17 +292,24 @@ sdk.LrDialogs.presentModalDialog=function(d)
     local v=d.contents.bind_to_object
     assert(d.actionVerb=='Skip photo')
     if turn==1 then
+        local buttons=scopes(d,'Confirm location')
+        assert(v.markedTitle=='Marked (0)' and not v.hasMarks)
+        buttons[2].action()
+        assert(not stopped)
         v.mark2=true;v.mark4=true
-        controls['Yes — marked']()
+        assert(v.markedTitle=='Marked (2)' and v.hasMarks)
+        buttons[2].action()
     elseif turn==2 then
         assert(refreshed==2 and v.counter:find('test101.jpg',1,true))
         return 'ok'
     elseif turn==3 then
         assert(v.counter:find('test103.jpg',1,true))
-        controls['Yes — all 2']()
+        local buttons=scopes(d,'Confirm location')
+        assert(buttons[3].title=='All 2 photos')
+        buttons[3].action()
     elseif turn==4 then
         assert(refreshed==4 and v.reason:find('Bridge'))
-        controls['Yes — this photo']()
+        controls['Confirm location']()
     else error('unexpected frame') end
     return assert(stopped)
 end
@@ -324,7 +351,7 @@ sdk.LrDialogs.presentModalDialog=function(d)
     active=d.contents;stopped=nil
     local v=d.contents.bind_to_object
     if attempts==2 then
-        assert(v.change:find('Yes clears'))
+        assert(v.change:find('Confirming clears'))
         return 'cancel'
     end
     assert(v.change:find('2 questions'))

@@ -49,6 +49,7 @@ local function run(ctx)
             for _,item in ipairs(g.items) do if item.checked then n=n+1 end end
             props.total=n..' marked in this group'
             props.hasMarks=n>0
+            props.markedTitle='Marked ('..n..')'
         end
         local r=g.issue
         local quick=g.count==1 and copy.quickLocation(p,r)
@@ -74,7 +75,7 @@ local function run(ctx)
             table.sort(keys)
             data.metadata=(p:getRawMetadata('dateTimeOriginalISO8601') or ''):sub(1,10)..'   '..fmt('title')..'\n'..table.concat(keys,', ')
             data.reason=copy.question(p,r)
-            data.change=quick and 'Yes clears the warning immediately. GPS and keywords stay unchanged.'
+            data.change=quick and 'Confirming clears the warning immediately. GPS and keywords stay unchanged.'
                 or (g.count>1 and g.count..' questions for this photo. Review each one separately.'
                 or (simple and 'Check the keyword and photo count before confirming.' or copy.guidance(r)))
             data.rating='Lightroom '..(p:getRawMetadata('rating') or 0)..'/5   ·   AI '..(prop('aiRating')~='' and prop('aiRating')..'/5' or 'unrated')
@@ -83,30 +84,39 @@ local function run(ctx)
             return data
         end
         recount()
-        local actions={spacing=5}
-        local function button(title,mode,scope)
-            local args={title=title,action=function()decide(mode,scope)end}
+        -- Leave room for the native macOS button borders on all sides.
+        local panelWidth,gap=372,18
+        local third=(panelWidth-2*gap)/3
+        local half=(panelWidth-gap)/2
+        local actions={spacing=16}
+        local function button(title,mode,scope,width)
+            local args={title=title,width=width,action=function()decide(mode,scope)end}
             if scope=='marked' then args.enabled=bind('hasMarks') end
             return f:push_button(args)
         end
         local function row(label,mode)
-            local buttons={spacing=4,button(label..' this photo',mode,'one')}
-            if #g.items>1 then
-                buttons[2]=button(label..' marked',mode,'marked')
-                buttons[3]=button(label..' all '..#g.items,mode,'all')
+            if #g.items==1 then
+                actions[#actions+1]=button(label,mode,'one',panelWidth)
+                return
             end
-            actions[#actions+1]=f:row(buttons)
+            actions[#actions+1]=f:column{spacing=10,
+                f:static_text{title=label,font='<system/bold>',width=panelWidth},
+                f:row{spacing=gap,
+                    button('This photo',mode,'one',third),
+                    button(bind('markedTitle'),mode,'marked',third),
+                    button('All '..#g.items..' photos',mode,'all',third)}}
         end
         if quick then
-            row('Yes —','resolve')
+            row('Confirm location','resolve')
         elseif simple then
-            row('Approve','approve')
-            row('Decline','decline')
+            row('Approve keyword','approve')
+            row('Decline keyword','decline')
         elseif g.count==1 and not r.key:match('^legacy%-') then
-            row('Resolve','resolve')
+            row('Mark as resolved','resolve')
         end
-        actions[#actions+1]=f:row{spacing=5,button('Review individually…','individual','one'),
-            button(quick and 'No — open in Lightroom' or 'Open in Lightroom','show','one')}
+        actions[#actions+1]=f:row{spacing=gap,
+            button('Review individually…','individual','one',half),
+            button('Open in Lightroom','show','one',half)}
         local previews={place='overlapping'}
         local pages={place='overlapping'}
         local descriptions={}
@@ -204,11 +214,16 @@ local function run(ctx)
                         f:static_text{title=bind('total'),width=215}}},
                 f:column{spacing=6,
                     f:static_text{title=bind('reason'),font='<system/bold>',width=372,height_in_lines=2},
-                    line('change',3),f:column(actions),
-                    f:push_button{title='Show details',action=function()
+                    line('change',g.count>1 and 3 or 2),
+                    f:spacer{height=4},f:column(actions),
+                    f:spacer{height=10},
+                    f:row{spacing=gap,
+                    f:static_text{title='Current photograph',font='<system/bold>',width=panelWidth-gap-third},
+                    f:push_button{title='Show details',width=third,action=function()
                         D.message(descriptions[pos].name,descriptions[pos].details,'info')
-                    end},
-                    f:static_text{title='Current photograph',font='<system/bold>'},line('info',2),line('rating',1),line('metadata',5),
+                    end}},
+                    f:spacer{height=3},
+                    line('info',2),line('rating',1),line('metadata',5),
                     f:static_text{title='Skip leaves this photo open for later.',width=370}}}
         }
         props:addObserver('group',function()

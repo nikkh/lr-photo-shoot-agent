@@ -1,8 +1,8 @@
-# Shoot Agent 2.0 Preview 7
+# Shoot Agent 2.0 Preview 8
 
 Review decisions now asks a short question. Choose Show details to see the original warning and any recorded location evidence. A named estimate appears in the question only while the current coordinates match the saved estimate. Different questions stay in separate groups.
 
-Use the buttons under the question to decide for this photo, the marked photos or the entire current group. **All includes unmarked photos.** For a confirmed location estimate with only one warning, Yes immediately clears that warning and leaves GPS and keywords unchanged. No opens the photo in Lightroom for manual correction and ends the session. Keyword approvals and declines still ask for confirmation.
+Each action has its own heading. Choose This photo, Marked (with the current count) or All photos beneath it. A single photo has one button per action. **All includes unmarked photos.** For a confirmed location estimate with only one warning, Confirm location immediately clears that warning and leaves GPS and keywords unchanged. Open in Lightroom selects the current photo for manual correction and ends the session. Keyword approvals and declines still ask for confirmation.
 
 After a decision the next outstanding question opens automatically. The window may redraw between decisions. Skip photo leaves that photo open for another session. Close ends this session and keeps completed decisions.
 
