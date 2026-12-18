@@ -14,32 +14,28 @@ local function run(ctx)
     end
     local f=V.osFactory()
     local bind=V.bind
-    local items={}
-    for i,g in ipairs(groups) do
-        local summary=copy.question(g.items[1].photo,g.issue):gsub('[%c]',' ')
-        if #summary>62 then
-            local n=62
-            while n>0 and summary:byte(n+1)>=128 and summary:byte(n+1)<192 do n=n-1 end
-            summary=summary:sub(1,n)..'…'
-        end
-        items[i]={title='Group '..i..'  ·  '..#g.items..(#g.items==1 and ' photo' or ' photos')..'  ·  '..summary,value=i}
-    end
     -- A native image view owns exactly one LrPhoto for its whole lifetime.
     -- Bound the number of native views for unusually large selections.
     local blockSize=50
     local function pageOf(i) return math.floor((i-1)/5)*5+1 end
     local function frame(context,group,pos)
         local props=import('LrBinding').makePropertyTable(context)
+        local items={}
+        for i,entry in ipairs(groups) do
+            local n=#entry.items
+            local name=entry.items[1].photo:getFormattedMetadata('fileName') or ''
+            items[i]={title='Group '..i..'  ·  '..n..(n==1 and ' photo' or ' photos')..'  ·  '..entry.issue.category..'  ·  '..name,value=i}
+        end
         local g=groups[group]
         local p=g.items[pos].photo
         local first=math.floor((pos-1)/blockSize)*blockSize+1
         local last=math.min(first+blockSize-1,#g.items)
         local page=pageOf(pos)
         local display
-        local root,nextFrame,unverified
+        local root,nextFrame,unverified,decision
         props.group=group
         local function navigate(to,index)
-            if not root or nextFrame or not groups[to] or not groups[to].items[index] then return end
+            if not root or decision or nextFrame or not groups[to] or not groups[to].items[index] then return end
             unverified=nil
             if to==group and index>=first and index<=last then
                 display(index)
@@ -52,8 +48,17 @@ local function run(ctx)
             local n=0
             for _,item in ipairs(g.items) do if item.checked then n=n+1 end end
             props.total=n..' marked in this group'
+            props.hasMarks=n>0
         end
         local r=g.issue
+        local quick=g.count==1 and copy.quickLocation(p,r)
+        local simple=g.count==1 and not r.key:match('^legacy%-') and review.sharedEligible(r)
+        local function decide(mode,scope)
+            if not root or nextFrame or decision or unverified or props.group~=group then return end
+            if scope=='marked' and not props.hasMarks then return end
+            decision={mode=mode,scope=scope}
+            D.stopModalWithResult(root,'decision')
+        end
         local function describe(p,pos)
             local data={}
             local function fmt(k) return p:getFormattedMetadata(k) or '' end
@@ -69,40 +74,52 @@ local function run(ctx)
             table.sort(keys)
             data.metadata=(p:getRawMetadata('dateTimeOriginalISO8601') or ''):sub(1,10)..'   '..fmt('title')..'\n'..table.concat(keys,', ')
             data.reason=copy.question(p,r)
-            data.change=copy.guidance(r)..(g.count>1 and '\n'..g.count..' open issues. Choose one in the next window.' or '')
+            data.change=quick and 'Yes clears the warning immediately. GPS and keywords stay unchanged.'
+                or (g.count>1 and g.count..' questions for this photo. Review each one separately.'
+                or (simple and 'Check the keyword and photo count before confirming.' or copy.guidance(r)))
             data.rating='Lightroom '..(p:getRawMetadata('rating') or 0)..'/5   ·   AI '..(prop('aiRating')~='' and prop('aiRating')..'/5' or 'unrated')
             data.name=fmt('fileName')
             data.details=copy.details(p,r)
             return data
         end
         recount()
-        props.actions={{title='Review current photo and choose an action',value='individual'},{title='Open current photo in Lightroom',value='show'}}
-        if #g.items>1 then
-            local a=props.actions
-            local options={a[1],a[2]}
-            if review.sharedEligible(r) then
-                options[#options+1]={title='Approve shared keyword for marked photos',value='approve'}
-                options[#options+1]={title='Decline shared keyword for marked photos',value='decline'}
-            end
-            options[#options+1]={title='Mark as resolved for marked photos',value='resolve'}
-            props.actions=options
+        local actions={spacing=5}
+        local function button(title,mode,scope)
+            local args={title=title,action=function()decide(mode,scope)end}
+            if scope=='marked' then args.enabled=bind('hasMarks') end
+            return f:push_button(args)
         end
-        props.action='individual'
+        local function row(label,mode)
+            local buttons={spacing=4,button(label..' this photo',mode,'one')}
+            if #g.items>1 then
+                buttons[2]=button(label..' marked',mode,'marked')
+                buttons[3]=button(label..' all '..#g.items,mode,'all')
+            end
+            actions[#actions+1]=f:row(buttons)
+        end
+        if quick then
+            row('Yes —','resolve')
+        elseif simple then
+            row('Approve','approve')
+            row('Decline','decline')
+        elseif g.count==1 and not r.key:match('^legacy%-') then
+            row('Resolve','resolve')
+        end
+        actions[#actions+1]=f:row{spacing=5,button('Review individually…','individual','one'),
+            button(quick and 'No — open in Lightroom' or 'Open in Lightroom','show','one')}
         local previews={place='overlapping'}
         local pages={place='overlapping'}
         local descriptions={}
         -- Lightroom supplies the clicked view. Never infer the sender from
         -- the order in which handlers were registered or dispatched.
-        local byView,byPhoto,clicks={},{},{}
+        local byView,byPhoto={},{}
         local function thumbnailDown(sender)
-            if not root or nextFrame then return end
+            if not root or decision or nextFrame then return end
             local direct=byView[sender]
             local photo=sender and sender.photo
             local idx=direct or byPhoto[photo]
             if idx and photo and g.items[idx].photo~=photo then idx=nil end
             if idx and pageOf(idx)~=page then return end
-            if #clicks==12 then table.remove(clicks,1) end
-            clicks[#clicks+1]=idx and tostring(idx) or '?'
             if not idx then
                 unverified=true
                 props.counter='Click the number below the photo to select it.'
@@ -186,40 +203,58 @@ local function run(ctx)
                     f:row{f:push_button{title='Mark group',action=function()mark(true)end},f:push_button{title='Clear marks',action=function()mark(false)end},
                         f:static_text{title=bind('total'),width=215}}},
                 f:column{spacing=6,
-                    f:static_text{title=bind('reason'),font='<system/bold>',width=372,height_in_lines=3},
-                    line('change',4),
+                    f:static_text{title=bind('reason'),font='<system/bold>',width=372,height_in_lines=2},
+                    line('change',3),f:column(actions),
                     f:push_button{title='Show details',action=function()
-                        local history=#clicks>0 and table.concat(clicks,' → ') or 'None'
-                        D.message(descriptions[pos].name,descriptions[pos].details..'\n\nThumbnail clicks — '..history,'info')
+                        D.message(descriptions[pos].name,descriptions[pos].details,'info')
                     end},
                     f:static_text{title='Current photograph',font='<system/bold>'},line('info',2),line('rating',1),line('metadata',5),
-                    f:popup_menu{items=bind('actions'),value=bind('action'),width=370},
-                    f:static_text{title='Continue to review your choice. Close leaves everything unchanged.',width=370,height_in_lines=2}}}
+                    f:static_text{title='Skip leaves this photo open for later.',width=370}}}
         }
         props:addObserver('group',function()
             if props.group~=group then navigate(props.group,1) end
         end)
-        local result=D.presentModalDialog{title='Review decisions',actionVerb='Continue',cancelVerb='Close',contents=root}
+        local result=D.presentModalDialog{title='Review decisions',actionVerb='Skip photo',cancelVerb='Close',contents=root}
         root=nil
         if nextFrame then return nextFrame end
-        if result~='ok' or props.group~=group then return end
+        if props.group~=group then return end
+        if result=='ok' then decision={mode='skip',scope='one'}
+        elseif result~='decision' or not decision then return end
         if unverified then
-            D.message('No decision made','Lightroom could not identify the thumbnail. Reopen the review and select the photo by number.','info')
-            return
+            D.message('No decision made','Select the photo by number before continuing.','info')
+            return {group=group,pos=pos}
         end
         assert(g.items[pos].photo==p,'Review photo changed. Reopen the review.')
-
-        if props.action=='show' then
-            cat:setSelectedPhotos(p,{p});return
-        end
-        local photos,snapshots={},{}
+        local mode,scope=decision.mode,decision.scope
+        if mode=='show' then cat:setSelectedPhotos(p,{p});return end
+        local photos,snapshots,remaining={},{},{}
+        local before=0
         for i,item in ipairs(g.items) do
-            if (props.action=='individual' and i==pos) or (props.action~='individual' and item.checked) then
-                photos[#photos+1]=item.photo;snapshots[#snapshots+1]=item.snapshot
+            if scope=='all' or (scope=='one' and i==pos) or (scope=='marked' and item.checked) then
+                photos[#photos+1]=item.photo
+                snapshots[#snapshots+1]=item.snapshot
+            else
+                remaining[#remaining+1]=item
+                if i<pos then before=before+1 end
             end
         end
-        if #photos==0 then D.message('No photos marked','Mark the photos to include before choosing a group action.','info');return end
-        review.run(props.action,photos,snapshots)
+        assert(#photos>0,'No photos selected')
+        if mode~='skip' then
+            local done=review.runNow(mode,photos,snapshots,mode=='resolve' and quick or nil)
+            if mode=='individual' then
+                local fresh=model.group({p},issues,copy.question)[1]
+                if fresh then
+                    if fresh.count<g.count then groups[group]=fresh;return {group=group,pos=1} end
+                    return {group=group,pos=pos}
+                end
+            elseif not done then return {group=group,pos=pos} end
+        end
+        g.items=remaining
+        if #remaining>0 then
+            return {group=group,pos=before<#remaining and before+1 or 1}
+        end
+        table.remove(groups,group)
+        if #groups>0 then return {group=group<=#groups and group or 1,pos=1} end
     end
     local state={group=1,pos=1}
     while state do
