@@ -36,13 +36,13 @@ local function run(ctx)
         local last=math.min(first+blockSize-1,#g.items)
         local page=pageOf(pos)
         local display
-        local root,nextFrame,pendingClick
+        local root,nextFrame,unverified
         props.group=group
         local function navigate(to,index)
             if not root or nextFrame or not groups[to] or not groups[to].items[index] then return end
-            pendingClick=nil
+            unverified=nil
             if to==group and index>=first and index<=last then
-                if index~=pos then display(index) end
+                display(index)
                 return
             end
             nextFrame={group=to,pos=index}
@@ -91,6 +91,25 @@ local function run(ctx)
         local previews={place='overlapping'}
         local pages={place='overlapping'}
         local descriptions={}
+        -- Lightroom supplies the clicked view. Never infer the sender from
+        -- the order in which handlers were registered or dispatched.
+        local byView,byPhoto,clicks={},{},{}
+        local function thumbnailDown(sender)
+            if not root or nextFrame then return end
+            local direct=byView[sender]
+            local photo=sender and sender.photo
+            local idx=direct or byPhoto[photo]
+            if idx and photo and g.items[idx].photo~=photo then idx=nil end
+            if idx and pageOf(idx)~=page then return end
+            if #clicks==12 then table.remove(clicks,1) end
+            clicks[#clicks+1]=idx and tostring(idx) or '?'
+            if not idx then
+                unverified=true
+                props.counter='Click the number below the photo to select it.'
+                return
+            end
+            navigate(group,idx)
+        end
         local strip
         for j=first,last do
             local idx=j
@@ -98,16 +117,6 @@ local function run(ctx)
             local key='mark'..idx
             local function choose()
                 if pageOf(idx)==page then navigate(group,idx) end
-            end
-            -- Let Lightroom finish dispatching the mouse event before changing
-            -- native view visibility or button titles. Only the latest click wins.
-            local function thumbnailDown()
-                if not root or nextFrame or pageOf(idx)~=page then return end
-                local ticket={}
-                pendingClick=ticket
-                T.startAsyncTask(function()
-                    if root and pendingClick==ticket then choose() end
-                end)
             end
             descriptions[idx]=describe(item.photo,idx)
             props[key]=item.checked or false
@@ -118,8 +127,11 @@ local function run(ctx)
                 props['page'..idx]=idx==page
                 strip={place='horizontal',spacing=8,visible=bind('page'..idx)}
             end
+            local thumb=f:catalog_photo{photo=item.photo,width=93,height=66,mouse_down=thumbnailDown}
+            byView[thumb]=idx
+            byPhoto[item.photo]=idx
             strip[#strip+1]=f:column{
-                f:catalog_photo{photo=item.photo,width=93,height=66,mouse_down=thumbnailDown},
+                thumb,
                 f:row{spacing=3,
                     f:checkbox{title='',value=bind(key)},
                     f:push_button{title=bind('number'..idx),width=60,action=choose}}}
@@ -177,7 +189,8 @@ local function run(ctx)
                     f:static_text{title=bind('reason'),font='<system/bold>',width=372,height_in_lines=3},
                     line('change',4),
                     f:push_button{title='Show details',action=function()
-                        D.message(descriptions[pos].name,descriptions[pos].details,'info')
+                        local history=#clicks>0 and table.concat(clicks,' → ') or 'None'
+                        D.message(descriptions[pos].name,descriptions[pos].details..'\n\nThumbnail clicks — '..history,'info')
                     end},
                     f:static_text{title='Current photograph',font='<system/bold>'},line('info',2),line('rating',1),line('metadata',5),
                     f:popup_menu{items=bind('actions'),value=bind('action'),width=370},
@@ -190,8 +203,8 @@ local function run(ctx)
         root=nil
         if nextFrame then return nextFrame end
         if result~='ok' or props.group~=group then return end
-        if pendingClick then
-            D.message('The preview was still changing','No decision was made. Reopen the review and check the photo before continuing.','info')
+        if unverified then
+            D.message('No decision made','Lightroom could not identify the thumbnail. Reopen the review and select the photo by number.','info')
             return
         end
         assert(g.items[pos].photo==p,'Review photo changed. Reopen the review.')
