@@ -42,6 +42,11 @@ function M.question(p,r)
     if r.key:match('^species') then return 'Which species is shown?' end
     return 'Check this photo — '..r.category
 end
+function M.quickLocation(p,r)
+    if r.key:match('^gps%-repeated') and r.proposed=='' and r.incorrect=='' and location(p) then
+        return M.question(p,r)
+    end
+end
 function M.guidance(r)
     if r.proposed~='' or r.incorrect~='' then return 'Check the keywords before confirming any changes.' end
     return 'If everything is correct, mark the issue as resolved. This leaves the photo and its keywords unchanged.'

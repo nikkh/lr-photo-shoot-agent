@@ -99,19 +99,21 @@ end,presentModalDialog=function(d)
         assert(v.total=='0 marked in this group')
         v.group=1
     else
+        if frameNo==4 then inspect(d,2,2);return 'cancel' end
         local v=inspect(d,1,5)
         assert(v.total=='5 marked in this group')
-        v.action='resolve';return 'ok'
+        controls['Decline marked']()
+        return assert(stopped)
     end
     return assert(stopped)
 end}
 local real=dofile
 local called=false
 function dofile(path)
-    if path:match('/Review.lua$') then return {sharedEligible=function()return true end,run=function(mode,list,snapshots)
-        assert(mode=='resolve' and #list==5 and #snapshots==5)
+    if path:match('/Review.lua$') then return {sharedEligible=function()return true end,runNow=function(mode,list,snapshots)
+        assert(mode=='decline' and #list==5 and #snapshots==5)
         for i,id in ipairs({1,3,4,5,7}) do assert(list[i]==photos[id]) end
-        called=true
+        called=true;return true
     end} end
     return real(path)
 end
@@ -121,6 +123,7 @@ function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}en
 local step=0
 sdk.LrDialogs.presentModalDialog=function(d)
     active=d.contents;stopped=nil;step=step+1
+    if step==2 then inspect(d,3,3);return 'cancel' end
     local v,strip=inspect(d,1,4)
     for i=1,4 do assert(strip[i][1].photo==photos[i])end
     assert(not v.previous and v.following)
@@ -136,7 +139,7 @@ sdk.LrDialogs.presentModalDialog=function(d)
     local history
     sdk.LrDialogs.message=function(_,body)history=body end
     controls['Show details']()
-    assert(history:find('2 → 3 → 4 → 1 → 3 → 2',1,true))
+    assert(history and not history:find('Thumbnail clicks'))
     sdk.LrDialogs.message=message
     handler({photo=photos[3]})
     inspect(d,3,4)
@@ -159,16 +162,17 @@ sdk.LrDialogs.presentModalDialog=function(d)
     strip[4][1].mouse_down(strip[2][1])
     inspect(d,2,4)
     assert(v.total=='0 marked in this group')
-    return 'ok'
+    controls['Approve this photo']()
+    return assert(stopped)
 end
 called=false
 function dofile(path)
-    if path:match('/Review.lua$') then return {sharedEligible=function()return true end,run=function(mode,list)
-        assert(mode=='individual' and #list==1 and list[1]==photos[2]);called=true
+    if path:match('/Review.lua$') then return {sharedEligible=function()return true end,runNow=function(mode,list)
+        assert(mode=='approve' and #list==1 and list[1]==photos[2]);called=true;return true
     end} end
     return real(path)
 end
-mod('VisualReview');assert(called and step==1)
+mod('VisualReview');assert(called and step==2)
 print('Thumbnail sender, consecutive clicks, button navigation and decision target passed')
 local message=sdk.LrDialogs.message
 local warned=false
@@ -176,6 +180,7 @@ sdk.LrDialogs.message=function(title)assert(title=='No decision made');warned=tr
 sdk.LrDialogs.presentModalDialog=function(d)
     active=d.contents;stopped=nil
     local v,strip=inspect(d,1,4)
+    if warned then return 'cancel' end
     strip[2][1].mouse_down(nil)
     assert(v.counter:find('number'))
     return 'ok'
@@ -243,6 +248,95 @@ assert(seen and ledger.read(pair[1]):find('999'))
 sdk.LrDialogs.presentModalDialog,sdk.LrDialogs.message=oldDialog,oldMessage
 function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
 print('Plain questions, optional history, changed GPS and group separation passed')
+-- Exercise actual review writes with only the catalogue gate and index mocked.
+local session={}
+for i=1,6 do
+    local p=photo(100+i)
+    ledger.write(p,{warning})
+    p.raw.keywords={city}
+    p.raw.gps={latitude=1,longitude=2}
+    p.props.gpsAssigned='1.000000,2.000000'
+    p.props.gpsStatus='Approximate GPS'
+    p.props.gpsEvidence=(i==6 and 'Bridge' or 'Town Park')..' / source'
+    session[i]=p
+end
+function cat:getTargetPhotos()return session end
+local writes,refreshed,turn=0,0,0
+function cat:withWriteAccessDo(_,fn)writes=writes+1;fn();return 'executed' end
+function dofile(path)
+    if path:match('/QualityIndex.lua$') then return {refresh=function(_,list)refreshed=refreshed+#list end} end
+    return real(path)
+end
+sdk.LrDialogs.presentModalDialog=function(d)
+    active=d.contents;stopped=nil;turn=turn+1
+    local v=d.contents.bind_to_object
+    assert(d.actionVerb=='Skip photo')
+    if turn==1 then
+        v.mark2=true;v.mark4=true
+        controls['Yes — marked']()
+    elseif turn==2 then
+        assert(refreshed==2 and v.counter:find('test101.jpg',1,true))
+        return 'ok'
+    elseif turn==3 then
+        assert(v.counter:find('test103.jpg',1,true))
+        controls['Yes — all 2']()
+    elseif turn==4 then
+        assert(refreshed==4 and v.reason:find('Bridge'))
+        controls['Yes — this photo']()
+    else error('unexpected frame') end
+    return assert(stopped)
+end
+mod('VisualReview')
+assert(turn==4 and writes==3 and refreshed==5)
+for i,p in ipairs(session) do
+    assert(ledger.unpack(ledger.read(p))[1].status==(i==1 and 'Open' or 'Resolved'))
+    assert(p.raw.gps.latitude==1 and p.raw.keywords[1]==city)
+end
+local subject=session[1]
+local review=mod('Review')
+local function quick(snapshot)
+    return review.runNow('resolve',{subject},{snapshot},'Was this photo taken at Town Park, Exampletown?')
+end
+local snapshot=model.read(subject)
+subject.raw.gps.latitude=3
+assert(not pcall(quick,snapshot))
+subject.raw.gps.latitude=1
+ledger.write(subject,{warning,issue('extra')})
+assert(not pcall(quick,snapshot))
+assert(not pcall(quick,model.read(subject)))
+assert(writes==3)
+dofile=real
+print('Direct location decisions, skip, automatic advance and stale review protection passed')
+function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
+-- Cancelling a confirmation keeps the selected photo and marks.
+function cat:getTargetPhotos()return {subject}end
+local attempts=0
+function dofile(path)
+    if path:match('/Review.lua$') then return {sharedEligible=function()return false end,
+        runNow=function(mode,list)
+            assert(mode=='individual' and list[1]==subject)
+            attempts=attempts+1
+            if attempts==2 then ledger.write(subject,{warning}) end
+        end} end
+    return real(path)
+end
+sdk.LrDialogs.presentModalDialog=function(d)
+    active=d.contents;stopped=nil
+    local v=d.contents.bind_to_object
+    if attempts==2 then
+        assert(v.change:find('Yes clears'))
+        return 'cancel'
+    end
+    assert(v.change:find('2 questions'))
+    if attempts==0 then v.mark1=true else assert(v.mark1) end
+    controls['Review individually…']()
+    return assert(stopped)
+end
+mod('VisualReview')
+assert(attempts==2)
+dofile=real
+function cat:getTargetPhotos()return {photos[1],photos[2],photos[3],photos[4]}end
+print('Cancelled decision retains marks, remaining question shown individually')
 local noop=function()end
 sdk.LrProgressScope=function()return {setCancelable=noop,setPortionComplete=noop,isCanceled=function()return false end,done=noop}end
 sdk.LrDialogs.presentModalDialog=function(d)assert(d.contents.bind_to_object.report);return 'cancel'end

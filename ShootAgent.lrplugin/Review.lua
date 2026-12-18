@@ -329,10 +329,11 @@ function M.sharedEligible(issue)
     if issue.key:match('^legacy%-') and (issue.category~='New keyword' or #lines(issue.reason)~=1) then return false end
     return pcall(validateTarget,issue.proposed)
 end
-function M.run(mode,explicit,snapshots)
-    Tasks.startAsyncTask(function()
+-- Called inside the review session's existing task so the next photo
+-- is never presented before write verification and index refresh finish.
+function M.runNow(mode,explicit,snapshots,locationQuestion)
         local label='Photo Shoot Agent (version unavailable)'
-        local ok,err=Tasks.pcall(function()
+        local function perform()
             local v=dofile(Paths.child(_PLUGIN.path,'Info.lua')).VERSION
             label=string.format('Photo Shoot Agent %d.%d.%d.%d',v.major,v.minor,v.revision,v.build)
             local catalog=App.activeCatalog()
@@ -428,7 +429,24 @@ function M.run(mode,explicit,snapshots)
                 summary='Mark ALL outstanding review issues resolved for '..#records..' selected photographs.\n\n'..
                     'Only use after checking and manually correcting every issue in the Metadata panel. No keywords will be created or removed.'
             else error('Unknown review operation') end
-            if Dialogs.confirm(label..' — '..mode..' review?',summary,'Confirm','Cancel')~='ok' then return end
+            local function checkLocation()
+                if not locationQuestion then return end
+                assert(explicit and mode=='resolve','Unexpected location action')
+                local copy=dofile(Paths.child(_PLUGIN.path,'ReviewCopy.lua'))
+                for _,record in ipairs(records) do
+                    local count=0
+                    for _,issue in ipairs(record.issues) do
+                        if issue.status=='Open' then
+                            count=count+1
+                            assert(copy.quickLocation(record.photo,issue)==locationQuestion,
+                                'The location changed. Reopen Review decisions.')
+                        end
+                    end
+                    assert(count==1,'Review the issues individually.')
+                end
+            end
+            checkLocation()
+            if not locationQuestion and Dialogs.confirm(label..' — '..mode..' review?',summary,'Confirm','Cancel')~='ok' then return end
             local auditPath,journal
             if mode=='approve' or mode=='decline' then
                 local Files=import 'LrFileUtils'
@@ -482,6 +500,7 @@ function M.run(mode,explicit,snapshots)
                 approved=assert(lookup(catalog,shared),'Approved keyword missing after creation')
             end
             writeGate(catalog,'Resolve Shoot Agent review',function()
+                checkLocation()
                 if journal then recovery.verifyBefore(journal) end
                 for _,r in ipairs(records) do assert(same(read(r.photo),r.original),'Review changed since confirmation') end
                 local k
@@ -524,9 +543,14 @@ function M.run(mode,explicit,snapshots)
             end
             if journal then recovery.finish(journal) end
             dofile(Paths.child(_PLUGIN.path,'QualityIndex.lua')).refresh(catalog,selected)
-            -- Verified success is silent.
-        end)
-        if not ok then Dialogs.message(label..' — review operation failed',tostring(err),'critical') end
+            return true
+        end
+        return perform()
+end
+function M.run(mode,explicit,snapshots)
+    Tasks.startAsyncTask(function()
+        local ok,err=Tasks.pcall(function() M.runNow(mode,explicit,snapshots) end)
+        if not ok then Dialogs.message('Photo Shoot Agent — review operation failed',tostring(err),'critical') end
     end)
 end
 return M
