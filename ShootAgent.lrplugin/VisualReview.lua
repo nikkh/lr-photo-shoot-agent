@@ -89,6 +89,10 @@ local function run(ctx)
             data.rating='Lightroom '..(p:getRawMetadata('rating') or 0)..'/5   ·   AI '..(prop('aiRating')~='' and prop('aiRating')..'/5' or 'unrated')
             data.name=fmt('fileName')
             data.details=copy.details(p,r)
+            local advice=prop('editingGuidance')
+            if advice:match('%S') then
+                data.details='Editing guidance\n'..advice..'\n\n'..data.details
+            end
             return data
         end
         recount()

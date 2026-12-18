@@ -1,5 +1,5 @@
 return {
- schemaVersion=12,
+ schemaVersion=13,
  metadataFieldsForPhotos={
   {id='parentExceptions',title='Kept Parent Signatures',dataType='string',searchable=false,readOnly=true},
   {id='botanicalReview',title='Botanical Review Override',dataType='string',readOnly=true},
@@ -34,7 +34,7 @@ return {
   {id='aiExposure',title='AI Exposure / 10',dataType='string',searchable=true},
   {id='aiImpact',title='AI Impact / 10',dataType='string',searchable=true},
   {id='aiCleanliness',title='AI Cleanliness / 10',dataType='string',searchable=true},
-  {id='editingGuidance',title='Editing guidance',dataType='string',searchable=true,readOnly=true},
+  {id='editingGuidance',title='Editing guidance',dataType='string',searchable=true},
   {id='aiRationale',title='AI Assessment Rationale',dataType='string',searchable=true},
   {id='aiRubric',title='AI Rubric',dataType='string',searchable=true},
   {id='aiAssessmentDate',title='AI Assessment Date',dataType='string',searchable=true},
