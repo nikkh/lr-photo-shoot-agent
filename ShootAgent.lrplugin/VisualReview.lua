@@ -36,10 +36,11 @@ local function run(ctx)
         local last=math.min(first+blockSize-1,#g.items)
         local page=pageOf(pos)
         local display
-        local root,nextFrame
+        local root,nextFrame,pendingClick
         props.group=group
         local function navigate(to,index)
             if not root or nextFrame or not groups[to] or not groups[to].items[index] then return end
+            pendingClick=nil
             if to==group and index>=first and index<=last then
                 if index~=pos then display(index) end
                 return
@@ -98,6 +99,16 @@ local function run(ctx)
             local function choose()
                 if pageOf(idx)==page then navigate(group,idx) end
             end
+            -- Let Lightroom finish dispatching the mouse event before changing
+            -- native view visibility or button titles. Only the latest click wins.
+            local function thumbnailDown()
+                if not root or nextFrame or pageOf(idx)~=page then return end
+                local ticket={}
+                pendingClick=ticket
+                T.startAsyncTask(function()
+                    if root and pendingClick==ticket then choose() end
+                end)
+            end
             descriptions[idx]=describe(item.photo,idx)
             props[key]=item.checked or false
             props['visible'..idx]=idx==pos
@@ -108,7 +119,7 @@ local function run(ctx)
                 strip={place='horizontal',spacing=8,visible=bind('page'..idx)}
             end
             strip[#strip+1]=f:column{
-                f:catalog_photo{photo=item.photo,width=93,height=66,mouse_down=choose},
+                f:catalog_photo{photo=item.photo,width=93,height=66,mouse_down=thumbnailDown},
                 f:row{spacing=3,
                     f:checkbox{title='',value=bind(key)},
                     f:push_button{title=bind('number'..idx),width=60,action=choose}}}
@@ -179,6 +190,10 @@ local function run(ctx)
         root=nil
         if nextFrame then return nextFrame end
         if result~='ok' or props.group~=group then return end
+        if pendingClick then
+            D.message('The preview was still changing','No decision was made. Reopen the review and check the photo before continuing.','info')
+            return
+        end
         assert(g.items[pos].photo==p,'Review photo changed. Reopen the review.')
 
         if props.action=='show' then
