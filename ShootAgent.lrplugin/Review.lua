@@ -331,7 +331,7 @@ function M.sharedEligible(issue)
 end
 -- Called inside the review session's existing task so the next photo
 -- is never presented before write verification and index refresh finish.
-function M.runNow(mode,explicit,snapshots,locationQuestion)
+function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
         local label='Photo Shoot Agent (version unavailable)'
         local function perform()
             local v=dofile(Paths.child(_PLUGIN.path,'Info.lua')).VERSION
@@ -360,10 +360,26 @@ function M.runNow(mode,explicit,snapshots,locationQuestion)
                 return
             end
             if explicit then
-                assert(mode=='individual' or mode=='approve' or mode=='decline' or mode=='resolve','Invalid decision')
+                assert(mode=='location' or mode=='individual' or mode=='approve' or mode=='decline' or mode=='resolve','Invalid decision')
                 for i,p in ipairs(explicit) do
                     assert(same(read(p),snapshots[i]),'Review changed. Reopen Review decisions.')
                 end
+            end
+            if mode=='location' then
+                assert(explicit and #explicit==1,'Choose one photograph')
+                local p=explicit[1]
+                local records=issues.load(p,snapshots[1])
+                local copy=dofile(Paths.child(_PLUGIN.path,'ReviewCopy.lua'))
+                for _,issue in ipairs(records) do
+                    if issue.status=='Open' and issue.key==issueKey and copy.isLocation(issue) then
+                        local proposal,old=suggestions.chooseLocation(catalog,p,issue)
+                        if proposal then
+                            suggestions.apply(catalog,p,snapshots[1],records,issue,proposal,old,read,same,writeGate,label)
+                        end
+                        return
+                    end
+                end
+                error('Location review changed. Reopen Review decisions.')
             end
             if mode=='individual' then individual(catalog,label,explicit); return end
             if mode=='cleanup' then cleanup(catalog,label); return end

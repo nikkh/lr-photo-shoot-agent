@@ -77,6 +77,7 @@ local function run(ctx)
             data.reason=copy.question(p,r)
             data.change=quick and 'Confirming clears the warning immediately. GPS and keywords stay unchanged.'
                 or (g.count>1 and g.count..' questions for this photo. Review each one separately.'
+                or (copy.isLocation(r) and 'Specify a location to change it. Mark as resolved only if already correct.')
                 or (simple and 'Check the keyword and photo count before confirming.' or copy.guidance(r)))
             data.rating='Lightroom '..(p:getRawMetadata('rating') or 0)..'/5   ·   AI '..(prop('aiRating')~='' and prop('aiRating')..'/5' or 'unrated')
             data.name=fmt('fileName')
@@ -113,6 +114,9 @@ local function run(ctx)
             row('Decline keyword','decline')
         elseif g.count==1 and not r.key:match('^legacy%-') then
             row('Mark as resolved','resolve')
+        end
+        if copy.isLocation(r) then
+            actions[#actions+1]=button('Specify different location…','location','one',panelWidth)
         end
         actions[#actions+1]=f:row{spacing=gap,
             button('Review individually…','individual','one',half),
@@ -255,8 +259,8 @@ local function run(ctx)
         end
         assert(#photos>0,'No photos selected')
         if mode~='skip' then
-            local done=review.runNow(mode,photos,snapshots,mode=='resolve' and quick or nil)
-            if mode=='individual' then
+            local done=review.runNow(mode,photos,snapshots,mode=='resolve' and quick or nil, r.key)
+            if mode=='individual' or mode=='location' then
                 local fresh=model.group({p},issues,copy.question)[1]
                 if fresh then
                     if fresh.count<g.count then groups[group]=fresh;return {group=group,pos=1} end

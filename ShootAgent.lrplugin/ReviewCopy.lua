@@ -42,6 +42,11 @@ function M.question(p,r)
     if r.key:match('^species') then return 'Which species is shown?' end
     return 'Check this photo — '..r.category
 end
+function M.isLocation(r)
+    if r.key:match('^legacy%-') or (r.proposed..r.incorrect):find('[\r\n]') then return false end
+    return r.category=='Location' or r.key:match('^gps%-') or r.key:match('^geo%-') or r.key:match('^location%-')
+        or r.proposed:match('^~WHERE|') or r.incorrect:match('^~WHERE|')
+end
 function M.quickLocation(p,r)
     if r.key:match('^gps%-repeated') and r.proposed=='' and r.incorrect=='' and location(p) then
         return M.question(p,r)
