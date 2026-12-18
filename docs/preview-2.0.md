@@ -1,8 +1,8 @@
-# Shoot Agent 2.0 Preview 5
+# Shoot Agent 2.0 Preview 6
 
 Review decisions now asks a short question. Choose Show details to see the original warning and any recorded location evidence. A named estimate appears in the question only while the current coordinates match the saved estimate. Different questions stay in separate groups.
 
-Preview 5 waits until Lightroom has handled the thumbnail click before updating the preview. If you click several images quickly, the last one takes priority.
+Preview 6 uses the thumbnail Lightroom identifies when you click. Show details lists the last 12 thumbnail clicks in this window. A question mark means the click could not be identified. Use the number below the photo in that case. If the wrong photo appears, close without applying a decision.
 
 Click the thumbnail image or its number to view that photo. Use the separate checkbox to mark it for a batch decision. Previous and Next switch photos in the open window. Switching groups or crossing a 50-photo boundary rebuilds the window to limit memory use. The filename, large image and arrow beneath the thumbnail should always agree. Check this before continuing.
 

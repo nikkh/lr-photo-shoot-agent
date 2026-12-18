@@ -83,11 +83,11 @@ end,presentModalDialog=function(d)
         local v,strip=inspect(d,1,5)
         controls['Mark group']()
         v.mark2=false
-        strip[5][1].mouse_down()
+        strip[5][1]:mouse_down()
         inspect(d,5,5)
         controls.Next()
         inspect(d,6,2)
-        strip[2][1].mouse_down() -- hidden strip
+        strip[2][1]:mouse_down() -- hidden strip
         inspect(d,6,2)
         assert(v.mark6 and v.mark7)
         v.mark6=false;controls.Previous()
@@ -124,46 +124,39 @@ sdk.LrDialogs.presentModalDialog=function(d)
     local v,strip=inspect(d,1,4)
     for i=1,4 do assert(strip[i][1].photo==photos[i])end
     assert(not v.previous and v.following)
-    -- Model a native mouse event followed by Lightroom's task queue.
-    local start=sdk.LrTasks.startAsyncTask
-    local queue={}
-    sdk.LrTasks.startAsyncTask=function(fn)queue[#queue+1]=fn end
-    local function flush()
-        while #queue>0 do table.remove(queue,1)() end
-    end
-    local current=1
-    for _,i in ipairs({2,3,4,1,4,2,2,1,3,2,4,1}) do
-        strip[i][1].mouse_down(strip[i][1])
-        inspect(d,current,4)
-        assert(#queue==1)
-        flush()
+    -- Use one callback, including when the last registered receiver
+    -- is given the second thumbnail. No intermediate button events.
+    local handler=strip[4][1].mouse_down
+    for _,i in ipairs({2,3,4,1,3,2}) do
+        handler(strip[i][1])
         inspect(d,i,4)
         assert(v['number'..i]=='▶ '..i and v.total=='0 marked in this group')
-        current=i
     end
-    strip[2][1].mouse_down()
-    strip[4][1].mouse_down()
-    table.remove(queue,2)()
-    flush()
-    inspect(d,4,4)
-    strip[3][1].mouse_down()
+    local message=sdk.LrDialogs.message
+    local history
+    sdk.LrDialogs.message=function(_,body)history=body end
+    controls['Show details']()
+    assert(history:find('2 → 3 → 4 → 1 → 3 → 2',1,true))
+    sdk.LrDialogs.message=message
+    handler({photo=photos[3]})
+    inspect(d,3,4)
+    handler({photo=photos[8]})
+    assert(v.visible3 and v.counter:find('number'))
+    strip[3][2][2].action()
+    inspect(d,3,4)
     strip[1][2][2].action()
-    flush()
-    inspect(d,1,4)
-    strip[4][1].mouse_down()
-    controls.Next()
-    flush()
-    inspect(d,2,4)
-    controls.Previous()
-    sdk.LrTasks.startAsyncTask=start
     for i=1,20 do
-        strip[4][1].mouse_down()
+        strip[4][1]:mouse_down()
         inspect(d,4,4)
         assert(v.previous and not v.following and v.number4=='▶ 4')
         strip[1][2][2].action()
         inspect(d,1,4)
     end
     controls.Next()
+    inspect(d,2,4)
+    strip[4][1].mouse_down(strip[3][1])
+    inspect(d,3,4)
+    strip[4][1].mouse_down(strip[2][1])
     inspect(d,2,4)
     assert(v.total=='0 marked in this group')
     return 'ok'
@@ -176,24 +169,21 @@ function dofile(path)
     return real(path)
 end
 mod('VisualReview');assert(called and step==1)
-print('Consecutive thumbnail clicks, rapid clicks, button overrides and decision target passed')
-local late
+print('Thumbnail sender, consecutive clicks, button navigation and decision target passed')
 local message=sdk.LrDialogs.message
 local warned=false
-sdk.LrDialogs.message=function(title)assert(title=='The preview was still changing');warned=true end
+sdk.LrDialogs.message=function(title)assert(title=='No decision made');warned=true end
 sdk.LrDialogs.presentModalDialog=function(d)
     active=d.contents;stopped=nil
     local v,strip=inspect(d,1,4)
-    local start=sdk.LrTasks.startAsyncTask
-    sdk.LrTasks.startAsyncTask=function(fn)late=function()fn();inspect(d,1,4)end end
-    strip[2][1].mouse_down()
-    sdk.LrTasks.startAsyncTask=start
+    strip[2][1].mouse_down(nil)
+    assert(v.counter:find('number'))
     return 'ok'
 end
 called=false
-mod('VisualReview');late();assert(warned and not called)
+mod('VisualReview');assert(warned and not called)
 sdk.LrDialogs.message=message
-print('Pending click cannot commit or change a closed window')
+print('Unidentified click cannot commit')
 dofile=real
 local many={}
 for i=1,51 do many[i]=photo(i) end
