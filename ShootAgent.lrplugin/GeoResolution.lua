@@ -75,7 +75,45 @@ function M.preflight(index,r)
         assert(index[path] or part:sub(1,1)~='~','Missing protected location group: '..path)
     end
 end
-function M.write(p,r,index,cat)
+-- Create missing definitions in parent-first order. Never use a newly
+-- returned SDK object until Lightroom has committed and we have reindexed.
+function M.missing(index,work)
+    local seen,paths={},{}
+    for _,r in ipairs(work) do
+        M.preflight(index,r)
+        local path=''
+        for part in r.target:gmatch('[^|]+') do
+            path=path=='' and part or path..'|'..part
+            if not index[path] and not seen[path] then
+                paths[#paths+1]=path
+                seen[path]=true
+            end
+        end
+    end
+    return paths
+end
+function M.stage(cat,paths,guard,stage)
+    local layout=mod('CollectionLayout')
+    for _,path in ipairs(paths) do
+        stage('Creating '..path)
+        layout.gate(cat,'Create location keyword',function()
+            guard()
+            local live=M.moveIndex(cat)
+            assert(not live[path],'Location appeared after preview: '..path)
+            local prefix,name=path:match('^(.*)|([^|]+)$')
+            local parent=assert(live[prefix],'Missing parent: '..prefix)
+            assert(name:sub(1,1)~='~' and (prefix=='~WHERE' or prefix:match('^~WHERE|')) and parent:getAttributes().keywordType~='person','Protected location')
+            for _,k in ipairs(parent:getChildren()) do
+                assert(k:getName():lower()~=name:lower(),'Conflicting location: '..path)
+            end
+            assert(cat:createKeyword(name,{},true,parent,false),'Cannot create '..path)
+        end)
+        stage('Checking new keyword '..path)
+        assert(M.moveIndex(cat)[path],'New keyword unavailable after creation: '..path)
+    end
+end
+function M.write(p,r,index,cat,stage)
+    stage=stage or function()end
     local records,why=M.check(p,r)
     assert(records,why)
     if r.mode=='review' then
@@ -84,25 +122,20 @@ function M.write(p,r,index,cat)
         return
     end
     if r.target then
-        local parent,path=nil,''
-        for part in r.target:gmatch('[^|]+') do
-            path=path=='' and part or path..'|'..part
-            if not index[path] then
-                assert(parent and part:sub(1,1)~='~','Missing root or grouping keyword')
-                index[path]=assert(cat:createKeyword(part,{},true,parent,false),'Cannot create location')
-            end
-            parent=index[path]
-            assert(parent:getAttributes().keywordType~='person','Person keyword protected')
-        end
+        local parent=assert(index[r.target],'Location unavailable: '..r.target)
+        stage('Adding '..r.target)
         assert(p:addKeyword(parent)~=false,'Location addition refused')
+        stage('Removing '..r.path)
         assert(p:removeKeyword(assert(index[r.path]))~=false,'Location removal refused')
     end
     if r.gps then
+        stage('Writing GPS')
         p:setRawMetadata('gps',gps.decode(r.gps))
         p:setPropertyForPlugin(_PLUGIN,'gpsAssigned',r.gps)
         p:setPropertyForPlugin(_PLUGIN,'gpsStatus','Approximate GPS')
         p:setPropertyForPlugin(_PLUGIN,'gpsEvidence',r.label..' / '..r.source)
     elseif r.target then
+        stage('Updating keyword-only location evidence')
         local path=r.target
         local ref=geo.references(cat)[path]
         local status=gps.status(nil,'','',path,false,ref)

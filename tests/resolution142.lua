@@ -19,6 +19,7 @@ local function keyword(path)
     index[path]=k;return k
 end
 local cat={getPath=function()return 'test' end,createKeyword=function(_,name,_,_,parent)return keyword(parent.localIdentifier..'|'..name)end}
+function cat:withWriteAccessDo(_,fn) fn();return 'executed' end
 function cat:getKeywords() return {index['~WHERE']} end
 local function photo(r)
     local raw={uuid='uuid'..r.id,pickStatus=1,colorNameForLabel='green',dateTimeOriginalISO8601=r.iso,keywords={}}
@@ -45,7 +46,10 @@ local function check(r)
     assert(engine.check(p,r))
     local before=journal.capture(p)
     local live=r.target and engine.moveIndex(cat) or {}
-    if r.target then engine.preflight(live,r) end
+    if r.target then
+        engine.stage(cat,engine.missing(live,{r}),function()end,function()end)
+        live=engine.moveIndex(cat)
+    end
     engine.write(p,r,live,cat)
     engine.verifyMove(p,r)
     engine.verifyGPS(p,r)
@@ -167,6 +171,41 @@ function target:setRawMetadata() end
 answer='ok';run();assert(message:find('expected GPS') and message:find('found empty'),message)
 assert(mod('RecoveryJournal').load(jp)[1].after.gps=='')
 for _,ext in ipairs({'','.after','.applied'})do assert(os.remove(jp..ext))end
+-- Reproduce a host that only exposes new keyword objects after commit.
+sampleRow=sample('move');sampleRow.gps=nil;sampleRow.target='~WHERE|Test|Nested|New'
+secondRow=sample('move');secondRow.id='2';secondRow.target=sampleRow.target
+target=photo(sampleRow);second=photo(secondRow);entries={target,second}
+local queued,commits=nil,0
+function cat:createKeyword(name,_,_,parent)
+    assert(not queued)
+    queued=parent.localIdentifier..'|'..name
+    return setmetatable({},{__index=function() error('premature keyword access') end})
+end
+function cat:withWriteAccessDo(_,fn)
+    fn()
+    if queued then keyword(queued);queued=nil end
+    commits=commits+1
+    return 'executed'
+end
+sdk.LrDialogs.presentModalDialog=function(d)
+    local v=d.contents.bind_to_object
+    v.audit=audit;v.single=false;v.mode='move';return 'ok'
+end
+audit=true;run();assert(commits==0)
+audit=false;answer='cancel';run();assert(commits==0)
+answer='ok';run();assert(message:find('2 verified') and commits==3,message)
+local records=mod('RecoveryJournal').load(jp)
+for i,e in ipairs(records) do
+    assert(e.after['keyword:'..sampleRow.target] and not e.after['keyword:'..sampleRow.path])
+    journal.apply(entries[i],journal.plan(e,index))
+    assert(journal.same(journal.capture(entries[i]),e.before))
+end
+for _,ext in ipairs({'','.after','.applied'})do assert(os.remove(jp..ext))end
+sampleRow.target="~WHERE|Test|Invisible";secondRow.target=sampleRow.target
+function cat:createKeyword()return true end
+run();assert(message:find("No photos written") and message:find("Invisible"),message)
+for i,e in ipairs(records)do assert(journal.same(journal.capture(entries[i]),e.before)) end
+assert(os.remove(jp))
 assert(lfs.rmdir(tmp))
 dofile=old
 print('Menu preview, cancellation, apply, journal reload, repeat and recovery passed')
