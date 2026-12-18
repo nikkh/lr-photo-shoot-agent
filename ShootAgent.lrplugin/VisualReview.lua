@@ -25,16 +25,25 @@ local function run(ctx)
         items[i]={title='Group '..i..'  ·  '..#g.items..(#g.items==1 and ' photo' or ' photos')..'  ·  '..summary,value=i}
     end
     -- A native image view owns exactly one LrPhoto for its whole lifetime.
-    -- Navigation builds a fresh frame. Old callbacks cannot retarget a decision.
+    -- Bound the number of native views for unusually large selections.
+    local blockSize=50
+    local function pageOf(i) return math.floor((i-1)/5)*5+1 end
     local function frame(context,group,pos)
         local props=import('LrBinding').makePropertyTable(context)
         local g=groups[group]
         local p=g.items[pos].photo
-        local page=math.floor((pos-1)/5)*5+1
+        local first=math.floor((pos-1)/blockSize)*blockSize+1
+        local last=math.min(first+blockSize-1,#g.items)
+        local page=pageOf(pos)
+        local display
         local root,nextFrame
         props.group=group
         local function navigate(to,index)
             if not root or nextFrame or not groups[to] or not groups[to].items[index] then return end
+            if to==group and index>=first and index<=last then
+                if index~=pos then display(index) end
+                return
+            end
             nextFrame={group=to,pos=index}
             D.stopModalWithResult(root,'navigate')
         end
@@ -43,22 +52,28 @@ local function run(ctx)
             for _,item in ipairs(g.items) do if item.checked then n=n+1 end end
             props.total=n..' marked in this group'
         end
-        local function fmt(k) return p:getFormattedMetadata(k) or '' end
-        local function prop(k) return p:getPropertyForPlugin(_PLUGIN,k) or '' end
-        local iso=tostring(fmt('isoSpeedRating')):gsub('^%s*[Ii][Ss][Oo]%s*','')
-        if iso~='' then iso='ISO '..iso end
-        props.counter='Photo '..pos..' of '..#g.items..'    •    '..fmt('fileName')
-        props.info=fmt('cameraModel')..'   '..fmt('lens')..'\n'..fmt('focalLength')..'   '..fmt('exposure')..'   '..iso
-        local keys={}
-        for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
-            if k:getAttributes().keywordType~='person' then keys[#keys+1]=k:getName() end
-        end
-        table.sort(keys)
-        props.metadata=(p:getRawMetadata('dateTimeOriginalISO8601') or ''):sub(1,10)..'   '..fmt('title')..'\n'..table.concat(keys,', ')
         local r=g.issue
-        props.reason=copy.question(p,r)
-        props.change=copy.guidance(r)..(g.count>1 and '\n'..g.count..' open issues. Choose one in the next window.' or '')
-        props.rating='Lightroom '..(p:getRawMetadata('rating') or 0)..'/5   ·   AI '..(prop('aiRating')~='' and prop('aiRating')..'/5' or 'unrated')
+        local function describe(p,pos)
+            local data={}
+            local function fmt(k) return p:getFormattedMetadata(k) or '' end
+            local function prop(k) return p:getPropertyForPlugin(_PLUGIN,k) or '' end
+            local iso=tostring(fmt('isoSpeedRating')):gsub('^%s*[Ii][Ss][Oo]%s*','')
+            if iso~='' then iso='ISO '..iso end
+            data.counter='Photo '..pos..' of '..#g.items..'    •    '..fmt('fileName')
+            data.info=fmt('cameraModel')..'   '..fmt('lens')..'\n'..fmt('focalLength')..'   '..fmt('exposure')..'   '..iso
+            local keys={}
+            for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
+                if k:getAttributes().keywordType~='person' then keys[#keys+1]=k:getName() end
+            end
+            table.sort(keys)
+            data.metadata=(p:getRawMetadata('dateTimeOriginalISO8601') or ''):sub(1,10)..'   '..fmt('title')..'\n'..table.concat(keys,', ')
+            data.reason=copy.question(p,r)
+            data.change=copy.guidance(r)..(g.count>1 and '\n'..g.count..' open issues. Choose one in the next window.' or '')
+            data.rating='Lightroom '..(p:getRawMetadata('rating') or 0)..'/5   ·   AI '..(prop('aiRating')~='' and prop('aiRating')..'/5' or 'unrated')
+            data.name=fmt('fileName')
+            data.details=copy.details(p,r)
+            return data
+        end
         recount()
         props.actions={{title='Review current photo and choose an action',value='individual'},{title='Open current photo in Lightroom',value='show'}}
         if #g.items>1 then
@@ -72,26 +87,64 @@ local function run(ctx)
             props.actions=options
         end
         props.action='individual'
-        local strip={spacing=8}
-        local last=math.min(page+4,#g.items)
-        for j=page,last do
+        local previews={place='overlapping'}
+        local pages={place='overlapping'}
+        local descriptions={}
+        local strip
+        for j=first,last do
             local idx=j
             local item=g.items[idx]
             local key='mark'..idx
+            local function choose()
+                if pageOf(idx)==page then navigate(group,idx) end
+            end
+            descriptions[idx]=describe(item.photo,idx)
             props[key]=item.checked or false
+            props['visible'..idx]=idx==pos
+            props['number'..idx]=(idx==pos and '▶ ' or '')..idx
+            previews[#previews+1]=f:catalog_photo{photo=item.photo,width=500,height=305,visible=bind('visible'..idx)}
+            if idx==pageOf(idx) then
+                props['page'..idx]=idx==page
+                strip={place='horizontal',spacing=8,visible=bind('page'..idx)}
+            end
             strip[#strip+1]=f:column{
-                f:catalog_photo{photo=item.photo,width=93,height=66,mouse_down=function()
-                    if idx~=pos then navigate(group,idx) end
-                end},
-                f:checkbox{title=(pos==idx and '▶ ' or '')..idx,value=bind(key)}}
+                f:catalog_photo{photo=item.photo,width=93,height=66,mouse_down=choose},
+                f:row{spacing=3,
+                    f:checkbox{title='',value=bind(key)},
+                    f:push_button{title=bind('number'..idx),width=60,action=choose}}}
+            if idx==last or idx%5==0 then pages[#pages+1]=f:view(strip) end
             props:addObserver(key,function()
                 item.checked=props[key]==true
                 recount()
             end)
         end
+        -- No asynchronous image re-binding. One callback changes the target,
+        -- its metadata and the visible controls before Lightroom repaints.
+        display=function(index)
+            if index~=pos then
+                props['visible'..pos]=false
+                props['number'..pos]=tostring(pos)
+                if pageOf(index)~=page then
+                    props['page'..page]=false
+                    page=pageOf(index)
+                    props['page'..page]=true
+                end
+                pos=index
+                p=g.items[pos].photo
+                props['number'..pos]='▶ '..pos
+                props['visible'..pos]=true
+            end
+            local data=descriptions[pos]
+            for _,key in ipairs({'counter','info','rating','metadata','reason','change'}) do
+                if props[key]~=data[key] then props[key]=data[key] end
+            end
+            props.previous=pos>1
+            props.following=pos<#g.items
+        end
+        display(pos)
         local function mark(value)
             for _,item in ipairs(g.items) do item.checked=value end
-            for i=page,last do props['mark'..i]=value end
+            for i=first,last do props['mark'..i]=value end
             recount()
         end
         local function line(k,h)
@@ -102,18 +155,18 @@ local function run(ctx)
             f:popup_menu{items=items,value=bind('group'),width=870},
             f:row{spacing=16,
                 f:column{spacing=5,
-                    f:catalog_photo{photo=p,width=500,height=305},
-                    f:row{f:push_button{title='Previous',enabled=pos>1,action=function()navigate(group,pos-1)end},
+                    f:view(previews),
+                    f:row{f:push_button{title='Previous',enabled=bind('previous'),action=function()navigate(group,pos-1)end},
                         f:static_text{title=bind('counter'),width=330},
-                        f:push_button{title='Next',enabled=pos<#g.items,action=function()navigate(group,pos+1)end}},
-                    f:row(strip),
+                        f:push_button{title='Next',enabled=bind('following'),action=function()navigate(group,pos+1)end}},
+                    f:view(pages),
                     f:row{f:push_button{title='Mark group',action=function()mark(true)end},f:push_button{title='Clear marks',action=function()mark(false)end},
                         f:static_text{title=bind('total'),width=215}}},
                 f:column{spacing=6,
                     f:static_text{title=bind('reason'),font='<system/bold>',width=372,height_in_lines=3},
                     line('change',4),
                     f:push_button{title='Show details',action=function()
-                        D.message(fmt('fileName'),copy.details(p,r),'info')
+                        D.message(descriptions[pos].name,descriptions[pos].details,'info')
                     end},
                     f:static_text{title='Current photograph',font='<system/bold>'},line('info',2),line('rating',1),line('metadata',5),
                     f:popup_menu{items=bind('actions'),value=bind('action'),width=370},
