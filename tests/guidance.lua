@@ -35,9 +35,9 @@ put('assignments.csv','PhotoID,KeywordPath')
 put('result-keywords.csv','PhotoID,KeywordPath')
 put('classification-state.csv','PhotoID,classifiedBatch,batchHistory,reviewStatus,reviewCategories,reviewReasons,proposedKeywords\n1,old,,,,,')
 put('results.csv','SchemaVersion,BatchID,PhotoID,PhotoUUID,Title,Caption,Rating,ReviewCategories,ReviewReasons,ProposedKeywords\n2,new,1,u,New title,,,,,')
-local function batch(guided,tip)
+local function batch(guided,tip,coords)
     put('manifest.csv','Key,Value\nSchemaVersion,1\nBatchID,new\nAssessmentRubric,pilot-2'..(guided and '\nEditingGuidanceSchema,1' or ''))
-    put('metadata.csv','PhotoID,PhotoUUID,Filename,VirtualCopy,CaptureDate,Camera,Lens,FocalLength,Aperture,ShutterSpeed,ISO,FileType,Rating,Title,Caption,Latitude,Longitude,PreviewPath,Status'..(guided and ',GuidanceStage' or '')..'\n1,u'..string.rep(',',11)..'4,,,,,1.jpg,EXPORTED'..(guided and ','..model.stage(p) or ''))
+    put('metadata.csv','PhotoID,PhotoUUID,Filename,VirtualCopy,CaptureDate,Camera,Lens,FocalLength,Aperture,ShutterSpeed,ISO,FileType,Rating,Title,Caption,Latitude,Longitude,PreviewPath,Status'..(guided and ',GuidanceStage' or '')..'\n1,u,stage.cr3'..string.rep(',',10)..'4,,,'..(coords or ',')..',1.jpg,EXPORTED'..(guided and ','..model.stage(p) or ''))
     local names=guided and a.guidedFields or a.fields
     local vals={'1'}
     for _,k in ipairs(names) do vals[#vals+1]=fields[k] or '' end
@@ -45,6 +45,20 @@ local function batch(guided,tip)
     put('result-assessments.csv',(guided and a.guidedHeader or a.header)..'\n1,u,new,pilot-2,8,7,6,8,7,Clear subject'..(guided and ','..tip or ''))
 end
 local function run()return validate(dir,cat)[1] end
+batch(true,'Crop the empty space.','53.416064466585,-1.0606695317217')
+p.gps={latitude=53.416064,longitude=-1.060670}
+assert(run().photo==p and p.gps.latitude==53.416064 and p.gps.longitude==-1.060670)
+local function rejectGPS(gps)
+    p.gps=gps
+    local ok,err=pcall(run)
+    assert(not ok and err:find('stage.cr3',1,true) and err:find('At export:',1,true) and err:find('In Lightroom:',1,true))
+end
+rejectGPS({latitude=53.416066,longitude=-1.060670})
+rejectGPS({latitude=53.416064,longitude=-1.060668})
+rejectGPS(nil)
+batch(true,'Crop the empty space.')
+rejectGPS({latitude=0,longitude=0})
+p.gps=nil
 batch(false)
 a.write(p,run().assessment,'today')
 assert(fields.editingGuidance=='Old advice')
