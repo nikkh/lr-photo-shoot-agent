@@ -52,7 +52,7 @@ function M.run(catalog,dir,resultDir,batch,plan,status,detail,context)
     local fields={'reviewStatus','reviewCategories','reviewReasons','proposedKeywords','reviewIssueLedger','classifiedBatch','batchHistory','aiEnrichmentVersion','photographicIntent','photographicIntentSource','aiIntent','aiIntentEvidence','intentOverride','imageColour','backgroundColour','secondaryColour'}
     local header={'PhotoID','PhotoUUID','Title','Caption','Rating','Pick','ColourLabel','Latitude','Longitude','Country','State','City','Sublocation'}
     for _,k in ipairs(fields) do header[#header+1]=k end
-    for _,k in ipairs(assessment.fields) do header[#header+1]=k end
+    for _,k in ipairs(assessment.guidedFields) do header[#header+1]=k end
     local actual=open('actual-metadata.csv',header)
     local assignments=open('actual-assignments.csv',{'PhotoID','KeywordPath','KeywordID'})
     local expected=open('expected-changes.csv',{'PhotoID','Operation','KeywordPath','Evidence'})
@@ -74,8 +74,8 @@ function M.run(catalog,dir,resultDir,batch,plan,status,detail,context)
         local gps=p:getRawMetadata('gps') or {}
         local vals={id,str(p:getRawMetadata('uuid')),str(p:getFormattedMetadata('title')),str(p:getFormattedMetadata('caption')),str(p:getRawMetadata('rating')),str(p:getRawMetadata('pickStatus')),str(p:getRawMetadata('colorNameForLabel')),str(gps.latitude),str(gps.longitude),str(p:getFormattedMetadata('country')),str(p:getFormattedMetadata('stateProvince')),str(p:getFormattedMetadata('city')),str(p:getFormattedMetadata('location'))}
         for _,k in ipairs(fields) do vals[#vals+1]=str(p:getPropertyForPlugin(_PLUGIN,k)) end
-        local a=assessment.read(p)
-        for _,k in ipairs(assessment.fields) do vals[#vals+1]=str(a[k]) end
+        local a=assessment.read(p,true)
+        for _,k in ipairs(assessment.guidedFields) do vals[#vals+1]=str(a[k]) end
         row(actual,vals)
         local count=0
         for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
@@ -109,3 +109,4 @@ function M.run(catalog,dir,resultDir,batch,plan,status,detail,context)
     return archive
 end
 return M
+

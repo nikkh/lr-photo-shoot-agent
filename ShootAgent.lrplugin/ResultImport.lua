@@ -77,10 +77,15 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
     local marker=assert(io.open(Paths.child(dir,'COMPLETE.txt'),'rb'),'Original completed batch required'); marker:close()
     local manifest=set(csv(Paths.child(dir,'manifest.csv'),'Key,Value'),'Key')
     assert(manifest.SchemaVersion.Value=='1','Unsupported batch schema')
+    local guided=manifest.EditingGuidanceSchema~=nil
+    if guided then
+        assert(manifest.EditingGuidanceSchema.Value=='1' and manifest.AssessmentRubric,'Unsupported editing guidance schema')
+    end
+    local studio=guided and dofile(Paths.child(_PLUGIN.path,'StudioModel.lua'))
     local batch=manifest.BatchID.Value
     local enrichment=manifest.EnrichmentVersion and manifest.EnrichmentVersion.Value or ''
     assert(enrichment=='' or enrichment=='enrichment-1','Unsupported enrichment version')
-    local original=set(csv(Paths.child(dir,'metadata.csv'),'PhotoID,PhotoUUID,Filename,VirtualCopy,CaptureDate,Camera,Lens,FocalLength,Aperture,ShutterSpeed,ISO,FileType,Rating,Title,Caption,Latitude,Longitude,PreviewPath,Status'),'PhotoID')
+    local original=set(csv(Paths.child(dir,'metadata.csv'),'PhotoID,PhotoUUID,Filename,VirtualCopy,CaptureDate,Camera,Lens,FocalLength,Aperture,ShutterSpeed,ISO,FileType,Rating,Title,Caption,Latitude,Longitude,PreviewPath,Status'..(guided and ',GuidanceStage' or '')),'PhotoID')
     local snapshots
     local snapshotPath=Paths.child(dir,'classification-state.csv')
     if Files.exists(snapshotPath)=='file' then
@@ -134,19 +139,19 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
     local assessmentSnapshots
     if manifest.AssessmentRubric then
         assert(assessment.supports(manifest.AssessmentRubric.Value),'Unsupported export assessment rubric')
-        assessmentSnapshots=set(csv(Paths.child(dir,'assessment-state.csv'),'PhotoID,'..table.concat(assessment.fields,',')),'PhotoID')
+        assessmentSnapshots=set(csv(Paths.child(dir,'assessment-state.csv'),'PhotoID,'..table.concat(guided and assessment.guidedFields or assessment.fields,',')),'PhotoID')
     end
     local assessments={}
     local assessmentFile=Paths.child(resultDir,'result-assessments.csv')
     if manifest.AssessmentRubric then assert(Files.exists(assessmentFile)=='file','AI assessment results required for this export') end
     if Files.exists(assessmentFile)=='file' then
-        for _,r in ipairs(csv(assessmentFile,assessment.header)) do
+        for _,r in ipairs(csv(assessmentFile,guided and assessment.guidedHeader or assessment.header)) do
             local o=assert(original[r.PhotoID],'Assessment photo not in original batch')
             assert(results[r.PhotoID] and o.Status=='EXPORTED' and r.PhotoUUID==o.PhotoUUID and r.BatchID==batch,'Assessment identity mismatch')
             assert(not assessments[r.PhotoID],'Duplicate assessment')
             local expected=manifest.AssessmentRubric and manifest.AssessmentRubric.Value or 'pilot-1'
             assert(r.RubricVersion==expected or (expected=='pilot-1' and r.RubricVersion=='pilot-2'),'Assessment rubric mismatch')
-            assessments[r.PhotoID]=assessment.parse(r)
+            assessments[r.PhotoID]=assessment.parse(r,o.GuidanceStage)
         end
         for id in pairs(results) do assert(assessments[id],'Missing AI assessment: '..id) end
     end
@@ -353,7 +358,8 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
         assert(r.Title=='' or o.Title=='','Cannot replace title: '..id)
         assert(r.Caption=='' or o.Caption=='','Cannot replace caption: '..id)
         assert(r.Rating=='','Native rating proposals no longer supported; return blank Rating: '..id)
-        local oldAssessment=assessment.read(p)
+        if guided then assert(studio.stage(p)==o.GuidanceStage,'Editing stage changed since export. Export again for photo '..id) end
+        local oldAssessment=assessment.read(p,guided)
         if assessmentSnapshots then
             assert(assessmentSnapshots[id] and assessment.same(oldAssessment,assessmentSnapshots[id]),'AI assessment changed since export: '..id)
         end
@@ -499,6 +505,8 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
             assert(#reviewSummary[field]<512,'Searchable review field exceeds 511 bytes: '..id..' / '..field)
         end
         local oldLabel,pick,eligible=workflow(p)
+        -- Keep unedited frames at their current stage on a subsequent export.
+        if guided and oldLabel=='none' then eligible=false end
         plan[#plan+1]={photo=p,result=r,oldLocation=oldLocation,newLocation=newLocation,locationPath=locationPath,oldIntent=oldIntent,newIntent=newIntent,oldColour=oldColour,newColour=newColour,skipped=skipped,keys=keys,autoPaths=autoPaths,oldLabel=oldLabel,pick=pick,eligible=eligible,saved=saved,previously=previously,corrections=corrections,assessment=assessments[id],oldAssessment=oldAssessment,textCorrections=textCorrections[id] or {},originalTitle=o.Title,originalCaption=o.Caption,oldLedger=oldLedger,reviewRecords=reviewRecords,reviewSummary=reviewSummary,addedIssues=addedIssues,suppressedIssues=suppressedIssues,autoResolved=autoResolved,resolutions=resolutions[id] or {}}
     end
     assert(#plan>0,'No results')
@@ -547,12 +555,16 @@ function M.run(apply)
             preflight('Validation complete',1)
             progress:done()
             prefs.lastBatchFolder=dir
+            local guidanceCount=0
             local count,review,green,protected,reclassified,deferred,removed,assessed=0,0,0,0,0,0,0,0
             local textCount,newIssues,autoResolved=0,0,0
             for _,e in ipairs(plan) do
                 for _ in pairs(e.textCorrections) do textCount=textCount+1 end
                 removed=removed+#e.corrections
-                if e.assessment then assessed=assessed+1 end
+                if e.assessment then
+                    assessed=assessed+1
+                    if (e.assessment.editingGuidance or '')~='' then guidanceCount=guidanceCount+1 end
+                end
                 if e.previously then
                     reclassified=reclassified+1
                     -- Previously decided issues are retained individually.
@@ -564,7 +576,7 @@ function M.run(apply)
                 elseif e.oldLabel~='green' then green=green+1 end
             end
             for _,e in ipairs(plan) do count=count+#e.keys; if e.reviewSummary.open>0 then review=review+1 end end
-            local summary=#plan..' photographs (comprehensive classification); '..count..' keyword additions; '..review..' requiring review.\n'..green..' to label Green; '..protected..' red/rejected labels protected.'
+            local summary=#plan..' photographs (comprehensive classification); '..count..' keyword additions; '..review..' requiring review.\n'..green..' to label Green; '..protected..' labels protected.'
             summary=summary..'\n'..reclassified..' previously classified. '..newIssues..' new review issues; '..deferred..' previously decided issues not reopened.'
             summary=summary..'\n'..autoResolved..' obsolete issues automatically resolved with evidence.'
             local suppressedParents=0
@@ -576,6 +588,7 @@ function M.run(apply)
             local autoTotal=0
             for _,e in ipairs(plan) do for _ in pairs(e.autoPaths) do autoTotal=autoTotal+1 end end
             summary=summary..'\n'..autoTotal..' automatic keyword assignments (may create controlled keywords).'
+            if guidanceCount>0 then summary=summary..'\nEditing guidance for '..guidanceCount..' photos. Develop settings stay unchanged.' end
             if not apply then Dialogs.message(label..' — validation passed',summary,'info'); return end
             if Dialogs.confirm(label..' — apply results?',summary..'\nOnly explicit validated corrections remove keywords or replace existing text. Test on backed-up catalogue first.','Apply','Cancel')~='ok' then return end
             progress=Progress{title=label..' — importing results',functionContext=context}
@@ -818,7 +831,7 @@ function M.run(apply)
                         assert(str(e.photo:getPropertyForPlugin(_PLUGIN,k))==e.reviewSummary[k],'Review summary verification failed: '..k)
                     end
                     if e.assessment then
-                        local stored=assessment.read(e.photo)
+                        local stored=assessment.read(e.photo,e.assessment.editingGuidance~=nil)
                         for k,v in pairs(e.assessment) do assert(stored[k]==v,'AI assessment verification failed: '..k) end
                     end
                 end

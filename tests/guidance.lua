@@ -1,0 +1,74 @@
+-- Exercise the real classification preflight against a minimal catalogue.
+_PLUGIN={path='ShootAgent.lrplugin'}
+local dir=os.tmpname()
+os.remove(dir)
+assert(lfs.mkdir(dir))
+local paths={}
+function import(name)
+    if name=='LrPathUtils' then return {child=function(a,b)return a..'/'..b end} end
+    if name=='LrPrefs' then return {prefsForPlugin=function()return {} end} end
+    if name=='LrFileUtils' then return {exists=function(path)return paths[path] end} end
+    return {}
+end
+local function put(name,data)
+    local path=dir..'/'..name
+    paths[path]='file'
+    local f=assert(io.open(path,'wb'));f:write(data..'\n');f:close()
+end
+local function source(name)
+    local f=assert(io.open(_PLUGIN.path..'/'..name..'.lua'))
+    local s=f:read('*a');f:close();return s
+end
+local validate=assert((loadstring or load)(source('ResultImport'):match('^(.-)function M.run')..'return validate'))()
+local a=dofile(_PLUGIN.path..'/Assessment.lua')
+local model=dofile(_PLUGIN.path..'/StudioModel.lua')
+local p={localIdentifier=1,uuid='u',pickStatus=1,colorNameForLabel='none',rating=4}
+local fields={classifiedBatch='old',editingGuidance='Old advice'}
+function p:getPropertyForPlugin(_,k)return fields[k] end
+function p:setPropertyForPlugin(_,k,v)fields[k]=v end
+function p:getRawMetadata(k)return self[k] end
+function p:getFormattedMetadata()return '' end
+local cat={getKeywords=function()return {} end,getAllPhotos=function()return {p} end}
+put('COMPLETE.txt','')
+put('keywords.csv','KeywordPath,IncludeOnExport')
+put('assignments.csv','PhotoID,KeywordPath')
+put('result-keywords.csv','PhotoID,KeywordPath')
+put('classification-state.csv','PhotoID,classifiedBatch,batchHistory,reviewStatus,reviewCategories,reviewReasons,proposedKeywords\n1,old,,,,,')
+put('results.csv','SchemaVersion,BatchID,PhotoID,PhotoUUID,Title,Caption,Rating,ReviewCategories,ReviewReasons,ProposedKeywords\n2,new,1,u,New title,,,,,')
+local function batch(guided,tip)
+    put('manifest.csv','Key,Value\nSchemaVersion,1\nBatchID,new\nAssessmentRubric,pilot-2'..(guided and '\nEditingGuidanceSchema,1' or ''))
+    put('metadata.csv','PhotoID,PhotoUUID,Filename,VirtualCopy,CaptureDate,Camera,Lens,FocalLength,Aperture,ShutterSpeed,ISO,FileType,Rating,Title,Caption,Latitude,Longitude,PreviewPath,Status'..(guided and ',GuidanceStage' or '')..'\n1,u'..string.rep(',',11)..'4,,,,,1.jpg,EXPORTED'..(guided and ','..model.stage(p) or ''))
+    local names=guided and a.guidedFields or a.fields
+    local vals={'1'}
+    for _,k in ipairs(names) do vals[#vals+1]=fields[k] or '' end
+    put('assessment-state.csv','PhotoID,'..table.concat(names,',')..'\n'..table.concat(vals,','))
+    put('result-assessments.csv',(guided and a.guidedHeader or a.header)..'\n1,u,new,pilot-2,8,7,6,8,7,Clear subject'..(guided and ','..tip or ''))
+end
+local function run()return validate(dir,cat)[1] end
+batch(false)
+a.write(p,run().assessment,'today')
+assert(fields.editingGuidance=='Old advice')
+for _,tip in ipairs({'','   ',string.rep('x',481)}) do
+    batch(true,tip);assert(not pcall(run))
+end
+batch(true,'Crop the bright left edge to isolate the subject.')
+fields.editingGuidance='Changed';assert(not pcall(run));fields.editingGuidance='Old advice'
+p.colorNameForLabel='green';assert(not pcall(run));p.colorNameForLabel='none'
+local e=run()
+assert(e.previously and not e.eligible and e.result.Title=='New title')
+a.write(p,e.assessment,'today')
+assert(fields.editingGuidance:match('^Crop') and p.rating==4)
+for _,label in ipairs({'yellow','green'}) do
+    p.colorNameForLabel=label
+    assert(model.stage(p)=='Constructive critique')
+    batch(true,'Reduce the highlights on the wall to draw attention to the face.')
+    local nextPlan=run()
+    assert(nextPlan.eligible and nextPlan.assessment.aiScore==e.assessment.aiScore)
+    a.write(p,nextPlan.assessment,'today')
+    assert(fields.editingGuidance:match('^Reduce'))
+end
+p.colorNameForLabel='red';batch(true,'');assert(not run().eligible)
+for path in pairs(paths) do os.remove(path) end
+assert(lfs.rmdir(dir))
+assert(not source('ProcessPhotos'):find('CreativeExport'))
+print('Classification guidance, stale data, label stages and legacy imports passed')

@@ -51,7 +51,7 @@ local function run(ctx,portfolio)
         if portfolio then
             v.report='Lightroom stars   ·   4 or 5 stars\n'..rate(s.strong,s.manual)..'\n'..(s.n-s.manual)..' unrated\n\nAI assessment   ·   4 or 5 stars\n'..rate(s.aiStrong,s.ai)..'\n'..(s.n-s.ai)..' unassessed'
         else
-            v.report=string.format('%d    Unlabelled — ready for editing advice\n%d    Yellow or green — ready for critique\n%d    Excluded from feedback\n\n%d    Awaiting review across this selection',s.edit,s.critique,s.other,s.review)
+            v.report=string.format('%d    Awaiting classification\n%d    Classified\n%d    Awaiting review\n\n%d    Rated four or five stars in Lightroom',s.n-s.classified,s.classified,s.review,s.strong)
         end
     end
     v:addObserver('scope',refresh);refresh()
@@ -59,7 +59,7 @@ local function run(ctx,portfolio)
         f:popup_menu{value=V.bind('scope'),items=options,width=450},
         f:static_text{title=V.bind('total'),font='<system/bold>',width=450},
         f:static_text{title=V.bind('report'),height_in_lines=8,width=450},
-        f:static_text{title=portfolio and 'Only picked green stills count. Each percentage uses its own rated subset. Lightroom stars may include copied AI ratings. Projects can overlap.' or 'Select the whole shoot in Grid for a complete count. Review can overlap with either feedback stage.',width=450,height_in_lines=3}}
+        f:static_text{title=portfolio and 'Only picked green stills count. Each percentage uses its own rated subset. Lightroom stars may include copied AI ratings. Projects can overlap.' or 'Select the whole shoot in Grid for a complete count. Classified photos may still need review.',width=450,height_in_lines=3}}
     local result=D.presentModalDialog{title=title,contents=content,actionVerb=portfolio and 'Done' or 'Process selection',otherVerb=not portfolio and 'Review decisions' or nil}
     if not portfolio then
         if result=='ok' then mod('ProcessPhotos') elseif result=='other' then mod('VisualReview') end
