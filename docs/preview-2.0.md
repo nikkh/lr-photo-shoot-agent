@@ -1,4 +1,6 @@
-# Shoot Agent 2.0 Preview 14
+# Shoot Agent 2.0 Preview 15
+
+Only eligible yellow photos advance to green. Unlabelled photos keep their current label and receive composition advice. Blue, purple, custom and rejected photos keep their labels and any existing guidance. For Preview 13 and 14 exports that grouped unlabelled photos with other labels, the importer checks the live photo before applying any supplied crop advice.
 
 Find **Editing guidance** under **AI Cleanliness / 10** in the Photo Shoot Agent Metadata panel. The field now uses the same editable text format as the assessment rationale. Reclassification replaces any manual edits to guidance. For photos in **Review decisions**, click **Show details** to read the full suggestion. Previously imported guidance is already available.
 
