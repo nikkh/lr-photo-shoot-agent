@@ -39,6 +39,7 @@ local function run(ctx)
     local dest=Dialogs.runOpenPanel{title='Choose private folder for preview and recovery files',canChooseFiles=false,canChooseDirectories=true,allowsMultipleSelection=false}
     if not dest then return end
     local mode=props.mode:match('^%a+')
+    local previewIndex=mode=='move' and engine.moveIndex(cat)
     local photos={}
     if props.selected then assert(cat:getTargetPhoto(),'Select photographs first') end
     for _,p in ipairs(props.selected and cat:getTargetPhotos() or cat:getAllPhotos()) do photos[tostring(p.localIdentifier)]=p end
@@ -61,6 +62,7 @@ local function run(ctx)
             local ok,why=engine.check(p,r)
             local actual,assigned,status,evidence=engine.observed(p)
             if ok and not props.audit and props.single and #work>0 then ok=nil;why='Outside single-photo test' end
+            if ok and r.target then engine.preflight(previewIndex,r) end
             if ok then targets[#targets+1]=p;work[#work+1]=r else skipped=skipped+1 end
             assert(stream:write(csv({ok and 'Proposed' or why,r.id,r.file,r.iso,r.label,r.source,r.old,r.gps or '',r.path,r.target or '',r.key or '',r.reason or '',r.add or '',r.remove or '',r.description or '',actual,assigned,status,evidence},#header)))
         end
@@ -88,10 +90,10 @@ local function run(ctx)
     local success,problem=Tasks.pcall(function()
         layout.gate(cat,label,function()
             recovery.verifyBefore(journal)
-            local index=mode=='move' and recovery.keywordIndex(cat) or {}
+            local index=mode=='move' and engine.moveIndex(cat) or {}
             for i,r in ipairs(work) do
                 assert(engine.check(targets[i],r))
-                if r.target then assert(index[r.path],'Missing original location') end
+                if r.target then engine.preflight(index,r) end
             end
             for i,r in ipairs(work) do
                 attempted=true
@@ -101,7 +103,10 @@ local function run(ctx)
             end
         end)
         Tasks.yield()
-        for i,r in ipairs(work) do engine.verifyGPS(targets[i],r) end
+        for i,r in ipairs(work) do
+            engine.verifyMove(targets[i],r)
+            engine.verifyGPS(targets[i],r)
+        end
     end)
     if not success and not attempted then error(problem) end
     if not success then
