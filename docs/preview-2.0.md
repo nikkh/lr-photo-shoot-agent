@@ -1,12 +1,14 @@
-# Shoot Agent 2.0 Preview 20
+# Shoot Agent 2.0 Preview 21
 
 ## Shoot dashboard
+
+Preview 21 opens Lightroom Map directly from **Show … without GPS**, after selecting the matching yellow picks. Other dashboard counts open in Grid.
 
 Preview 20 fixes the five rating rows, the missing-GPS button and the optional video count. Lightroom takes the child controls when the container is created, so this build prepares those controls before creating their containers.
 
 1. In Lightroom Grid, select a whole shoot or any subset. Open **Library → Plug-in Extras → Shoot dashboard**. The dashboard uses the exact selection from when it opens.
 2. The progress counts distinguish unflagged photos, picks to develop, yellow picks ready to classify, green picks ready to use, rejected photos and other labels or flags. Videos appear separately when present. Click a count to select that group in Grid. Reopen the dashboard with a new selection to work on a different part of the shoot.
-3. **Show … without GPS** selects only yellow picks without coordinates. Add their location in Lightroom Map while you remember it. To export all the intended yellow picks afterwards, reselect the shoot and reopen the dashboard. You can also export the yellow picks as they are.
+3. **Show … without GPS** selects only yellow picks without coordinates and opens Map. Add their location while you remember it. To export all the intended yellow picks afterwards, reselect the shoot and reopen the dashboard. You can also export the yellow picks as they are.
 4. **Export … for classification** sends the selected yellow picks to the existing batch exporter. **Import results** opens the existing importer and requires all photos in the chosen batch to be within the captured selection. The regular **Process photographs** importer remains available for batches from elsewhere in the catalogue.
 5. Open **Follow-up decisions** to review outstanding questions in the captured selection. Green picks still count as ready to use. Rating comparisons are limited to picked green photos with both ratings, and portfolio candidates are picked green photos with at least four stars from either rating.
 
