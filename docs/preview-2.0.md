@@ -1,4 +1,24 @@
-# Shoot Agent 2.0 Preview 22
+# Shoot Agent 2.0 Preview 23
+
+## Set photographic intent
+
+Select still photos in Grid, open **Shoot dashboard** and choose **Set photographic intent…** to apply a choice to that selection. In **Inspect photos**, the same button applies to the displayed photo and returns you to it. The existing Administration command also works.
+
+- **Photographic work** is an image made for its own photographic qualities or for a body of work.
+- **Personal snapshot** records a personal occasion or subject for your own use.
+- **Reference photograph** records information you want to refer to later.
+- **Undetermined** sets an explicit manual decision to leave the intent open.
+- **Use AI intent** clears your manual override. The current AI intent applies if available. A manual choice takes precedence during reclassification.
+
+The **Photographic Library** intent collections use the effective intent. If those views are missing, open **Administration → Manage Collections → Create or repair Photographic Library**.
+
+## Tidy smart collections
+
+Use **Administration → Manage Collections → Tidy Workflow and AI Ratings**. Review the list before applying it. The command updates recognised standard rules in place, adds missing standard views and lists custom rules or conflicting names for manual review. Personal and custom collections remain where they are.
+
+The standard **Awaiting Classification** view now uses yellow picks, **Ready for Use** uses green picks, and the AI star views use picked green photos. These views exclude videos. Follow-up decisions still have their own views. Historical batches, projects and catalogue-health queues remain available.
+
+Native Lightroom confirmation of the intent controls and collection migration is pending. Automated tests cover manual overrides, clearing an override, selection scope, custom collection rules, changes after confirmation and repeated tidy-up runs.
 
 ## Inspect a photograph and open portfolio candidates
 

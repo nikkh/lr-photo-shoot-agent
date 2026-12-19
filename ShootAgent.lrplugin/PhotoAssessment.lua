@@ -4,6 +4,7 @@ local Dialogs=import 'LrDialogs'
 local Views=import 'LrView'
 local Paths=import 'LrPathUtils'
 local assessment=dofile(Paths.child(_PLUGIN.path,'Assessment.lua'))
+local intent=dofile(Paths.child(_PLUGIN.path,'Intent.lua'))
 
 local function text(value)
     if value==nil then return '' end
@@ -59,11 +60,17 @@ local function describe(photo)
     end
 
     local metadata=joined('\n',formatted('title'),formatted('caption'),date,camera,exposure,place)
+    local direction=intent.read(photo)
+    local intentLabel=direction.photographicIntent~='' and direction.photographicIntent or 'Undetermined'
+    if direction.photographicIntentSource~='' then
+        intentLabel=intentLabel..' ('..direction.photographicIntentSource..')'
+    end
     local keywords=table.concat(keys,', ')
     local summary=joined('\n',metadata,keywords~='' and ('Keywords: '..keywords) or '')
     return {
         name=formatted('fileName'),
         ratings='Lightroom: '..rating(photo:getRawMetadata('rating'),'Unrated')..'   ·   AI: '..ai,
+        intent='Photographic intent: '..intentLabel,
         scores=table.concat(lines,' · '),
         rationale=text(a.aiRationale),
         guidance=text(a.editingGuidance),
@@ -97,7 +104,7 @@ local function inspection(ctx,photos,index,title)
         local data=describe(photo)
         names[i]=data.name
         props['photo'..i]=i==index
-        local detail={spacing=6,heading(data.ratings)}
+        local detail={spacing=6,heading(data.ratings),paragraph(data.intent)}
         if data.scores~='' then detail[#detail+1]=paragraph(data.scores) end
         detail[#detail+1]=heading('AI assessment')
         detail[#detail+1]=paragraph(data.rationale~='' and data.rationale or 'No assessment rationale available.')
@@ -133,10 +140,13 @@ local function inspection(ctx,photos,index,title)
         factory:view(views),
         factory:row{spacing=10,
             factory:push_button{title='Previous',width=90,enabled=bind('previous'),action=function() move(-1) end},
-            factory:push_button{title='Next',width=90,enabled=bind('following'),action=function() move(1) end}}}
-    Dialogs.presentModalDialog{title=title,contents=root,actionVerb='Close',cancelVerb='< exclude >'}
+            factory:push_button{title='Next',width=90,enabled=bind('following'),action=function() move(1) end},
+            factory:push_button{title='Set photographic intent…',width=184,action=function()
+                if root and not nextIndex then Dialogs.stopModalWithResult(root,'intent') end
+            end}}}
+    local result=Dialogs.presentModalDialog{title=title,contents=root,actionVerb='Close',cancelVerb='< exclude >'}
     root=nil
-    return nextIndex
+    return nextIndex,result=='intent' and photos[index] or nil
 end
 
 function M.show(photos,active,title)
@@ -155,9 +165,15 @@ function M.show(photos,active,title)
     Tasks.startAsyncTask(function()
         local ok,err=Tasks.pcall(function()
             local contexts=import 'LrFunctionContext'
+            local editPhoto
             while index do
                 contexts.callWithContext('Photo assessment',function(ctx)
-                    index=inspection(ctx,stills,index,title)
+                    index,editPhoto=inspection(ctx,stills,index,title)
+                end)
+            end
+            if editPhoto then
+                dofile(Paths.child(_PLUGIN.path,'PhotographicIntentDialog.lua')).show({editPhoto},function()
+                    M.show(stills,editPhoto,title)
                 end)
             end
         end)

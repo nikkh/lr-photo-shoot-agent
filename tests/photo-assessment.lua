@@ -75,7 +75,13 @@ local video=photo(99,0,nil)
 video.raw.isVideo=true
 table.insert(list,1,video)
 local inspector=realDo(_PLUGIN.path..'/PhotoAssessment.lua')
-local count=0
+local count,edited=0,nil
+function dofile(path)
+    if path:match('/PhotographicIntentDialog%.lua$') then return {show=function(photos,after)
+        assert(#photos==1 and not dialog and type(after)=='function'); edited=photos[1]
+    end} end
+    return realDo(path)
+end
 local function visiblePhoto(root,expected)
     local view=assert(find(root,function(node)
         return node.kind=='row' and node.visible and root.bind_to_object[node.visible]
@@ -107,12 +113,14 @@ sdk.LrDialogs.presentModalDialog=function(args)
         title(dialog,'Next').action()
         visiblePhoto(dialog,12)
         assert(not dialog.bind_to_object.following)
+        title(dialog,'Set photographic intent…').action()
     end
     dialog=nil
     return stopped or 'ok'
 end
 inspector.show(list,paired)
-assert(count==2)
+assert(count==2 and edited.localIdentifier==12)
+dofile=realDo
 inspector.show({video},video)
 assert(count==2 and notice=='Photo assessment')
 

@@ -5,17 +5,7 @@ local Paths=import 'LrPathUtils'
 local function mod(n) return dofile(Paths.child(_PLUGIN.path,n..'.lua')) end
 local q=mod('QualityIndex')
 local same=mod('IntentCollectionRules').same
--- Intersections and unions are insensitive to the display order of terms.
-local function canonical(v)
-    if type(v)~='table' then return type(v)..string.format('%q',tostring(v)) end
-    local parts={}
-    for k,x in pairs(v) do
-        local unordered=type(k)=='number' and (v.combine=='intersect' or v.combine=='union')
-        parts[#parts+1]=(unordered and '*' or canonical(k))..'='..canonical(x)
-    end
-    table.sort(parts)
-    return '{'..table.concat(parts,',')..'}'
-end
+local sameRules=mod('ManagedSmartCollectionRules').same
 local expected=mod('ValidationRules')
 local base='Photo Shoot Agent / 06 - Catalogue Health / '
 local checks={
@@ -53,7 +43,7 @@ local function run(ctx)
                     elseif not expected[key] then status[key]='No reference rule'
                     else
                         local ok,rule=Tasks.pcall(function() return c:getSearchDescription() end)
-                        status[key]=not ok and 'Rule unavailable' or canonical(rule)==canonical(expected[key]) and 'Match' or 'Definition differs'
+                        status[key]=not ok and 'Rule unavailable' or sameRules(rule,expected[key]) and 'Match' or 'Definition differs'
                         if tracked[key] then
                             local success,list=Tasks.pcall(function() return c:getPhotos() end)
                             if success then

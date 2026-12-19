@@ -1,0 +1,143 @@
+_PLUGIN={path='ShootAgent.lrplugin'}
+local sdk={}
+function import(name) return sdk[name] end
+sdk.LrPathUtils={child=function(a,b) return a..'/'..b end}
+sdk.LrTasks={startAsyncTask=function(fn) fn() end,pcall=pcall}
+sdk.LrFunctionContext={callWithContext=function(_,fn) fn({}) end}
+sdk.LrBinding={makePropertyTable=function() return {} end}
+sdk.LrView={bind=function(key) return key end,osFactory=function()
+    return setmetatable({},{__index=function() return function(_,description) return description end end})
+end}
+local alerts={}
+sdk.LrDialogs={message=function(title,details,kind) alerts[#alerts+1]={title,details,kind} end}
+local function mod(name) return dofile(_PLUGIN.path..'/'..name..'.lua') end
+
+local function photo(ai,override,isVideo)
+    local props={aiIntent=ai,aiIntentEvidence='Original rationale',intentOverride=override or '',
+        photographicIntent=override or ai,photographicIntentSource=override and 'Manual' or 'AI'}
+    return {props=props,getRawMetadata=function(_,key) if key=='isVideo' then return isVideo end end,
+        getPropertyForPlugin=function(_,_,key) return props[key] end,
+        setPropertyForPlugin=function(_,_,key,value) props[key]=value end}
+end
+local a=photo('Photographic work')
+local b=photo('Reference photograph','Personal snapshot')
+local video=photo('Photographic work',nil,true)
+local catalogue={}
+local active=a
+local refreshing,writes,shown=0,0,0
+function catalogue:getTargetPhoto() return active end
+function catalogue:getTargetPhotos() return {a,b,video} end
+function catalogue:withWriteAccessDo(_,fn) writes=writes+1;fn();return 'executed' end
+sdk.LrApplication={activeCatalog=function() return catalogue end}
+local real=dofile
+function dofile(path)
+    if path:match('/QualityIndex.lua$') then return {refresh=function(cat,list)
+        assert(cat==catalogue and #list>0)
+        for _,p in ipairs(list) do assert(p==a or p==b) end
+        refreshing=refreshing+1
+    end} end
+    return real(path)
+end
+local editor=mod('PhotographicIntentDialog')
+local choice,result,during
+sdk.LrDialogs.presentModalDialog=function(d)
+    shown=shown+1
+    assert(d.contents.bind_to_object.choice=='keep')
+    if choice then d.contents.bind_to_object.choice=choice end
+    if during then during() end
+    return result or 'ok'
+end
+editor.show()
+assert(writes==0 and refreshing==0 and shown==1)
+choice='Reference photograph'; result='cancel'
+editor.show({a,b,video})
+assert(writes==0 and a.props.photographicIntent=='Photographic work')
+result=nil
+editor.show({a,b,video})
+assert(writes==1 and refreshing==1)
+assert(a.props.photographicIntent=='Reference photograph' and a.props.photographicIntentSource=='Manual')
+assert(b.props.photographicIntent=='Reference photograph' and video.props.photographicIntent=='Photographic work')
+assert(a.props.aiIntent=='Photographic work' and a.props.aiIntentEvidence=='Original rationale')
+choice=''
+local resumed=false
+editor.show({a},function() resumed=true end)
+assert(resumed and a.props.photographicIntent=='Photographic work' and a.props.intentOverride==''
+    and a.props.photographicIntentSource=='AI' and b.props.intentOverride=='Reference photograph')
+choice='Undetermined'
+during=function() a.props.aiIntentEvidence='Changed externally' end
+editor.show({a,b})
+assert(alerts[#alerts][3]=='critical' and a.props.intentOverride=='' and b.props.intentOverride=='Reference photograph')
+during=nil
+active=nil
+local opened=shown
+editor.show()
+assert(shown==opened and alerts[#alerts][3]=='info')
+dofile=real
+
+local rules=mod('ManagedSmartCollectionRules')
+local layout=mod('CollectionLayout')
+local spec=mod('ValidationRules')
+assert(rules.same(spec['Photo Shoot Agent / 01 - Workflow / 04 - Ready for Use'],rules.workflow[4][2]))
+assert(rules.same(spec['Photo Shoot Agent / 03 - AI Ratings / 5 stars'],rules.ratings[1][2]))
+local id=0
+local function nextId() id=id+1;return id end
+local function collectionSet(name,parent)
+    local children,sets={},{}
+    local set={children=children,sets=sets,localIdentifier=nextId()}
+    function set:getName() return name end
+    function set:getChildCollections() return children end
+    function set:getChildCollectionSets() return sets end
+    if parent then parent.sets[#parent.sets+1]=set end
+    return set
+end
+catalogue=collectionSet('Catalogue')
+function catalogue:withWriteAccessDo(_,fn) writes=writes+1;fn();return 'executed' end
+function catalogue:createCollectionSet(name,parent) return collectionSet(name,parent or self) end
+function catalogue:createSmartCollection(name,rule,parent)
+    local c={rule=rule,localIdentifier=nextId()}
+    function c:getName() return name end
+    function c:isSmartCollection() return true end
+    function c:getSearchDescription() return self.rule end
+    function c:setSearchDescription(nextRule) self.rule=nextRule end
+    function c:delete() error('Tidy-up deleted a collection') end
+    parent.children[#parent.children+1]=c
+    return c
+end
+local root=collectionSet('Photo Shoot Agent',catalogue)
+local workflow=collectionSet(layout.groups.Workflow,root)
+local ratings=collectionSet(layout.groups['AI Ratings'],root)
+local unrelated=collectionSet('My portfolio',catalogue)
+local legacy=rules.workflow[4][3][1]
+local ready=catalogue:createSmartCollection(rules.workflow[4][1],{combine=legacy.combine,legacy[3],legacy[1],legacy[2]},workflow)
+local customRule={combine='intersect',{criteria='rating',operation='>=',value=5}}
+local custom=catalogue:createSmartCollection(rules.workflow[2][1],customRule,workflow)
+local personal=catalogue:createSmartCollection(rules.ratings[1][1],customRule,unrelated)
+local standardRating=catalogue:createSmartCollection(rules.ratings[1][1],rules.ratings[1][3][1],ratings)
+local readyId,standardRatingId=ready.localIdentifier,standardRating.localIdentifier
+local run=mod('ManagedCollectionUpgrade').run
+local previews=0
+local apply,mutate
+sdk.LrDialogs.confirm=function(_,summary)
+    previews=previews+1
+    assert(summary:find('Ready for Use',1,true) and summary:find('manual review',1,true))
+    if mutate then mutate() end
+    return apply and 'ok' or 'cancel'
+end
+local before=writes
+run()
+assert(writes==before and #workflow.children==2)
+apply=true
+mutate=function() ready:setSearchDescription(customRule) end
+run()
+assert(alerts[#alerts][3]=='critical' and ready.rule==customRule and #workflow.children==2)
+ready:setSearchDescription(legacy)
+mutate=nil
+run()
+assert(ready.localIdentifier==readyId and rules.same(ready.rule,rules.workflow[4][2]))
+assert(standardRating.localIdentifier==standardRatingId and rules.same(standardRating.rule,rules.ratings[1][2]))
+assert(custom.rule==customRule and personal.rule==customRule and #unrelated.children==1)
+assert(#workflow.children==#rules.workflow and #ratings.children==#rules.ratings and alerts[#alerts][3]=='info')
+local finished=writes
+run()
+assert(writes==finished and previews==3)
+print('Manual photographic intent, restoring AI, and managed collection tidy-up passed')
