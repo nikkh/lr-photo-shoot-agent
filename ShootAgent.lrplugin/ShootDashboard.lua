@@ -46,7 +46,8 @@ end
 
 local function run(ctx)
     local catalog=import('LrApplication').activeCatalog()
-    local selection=catalog:getTargetPhoto() and catalog:getTargetPhotos() or {}
+    local active=catalog:getTargetPhoto()
+    local selection=active and catalog:getTargetPhotos() or {}
     if #selection==0 then
         Dialogs.message('Shoot dashboard','Select the photos for a shoot or sub-shoot in Lightroom Grid.','info')
         return
@@ -138,7 +139,9 @@ local function run(ctx)
     local scope=photoCount(photoTotal)..' selected'
     if #shoot.videos>0 then scope=scope..' · '..#shoot.videos..' video'..(#shoot.videos==1 and '' or 's') end
     root=factory:column{spacing=12,
-        factory:static_text{title=scope,font='<system/bold>'},
+        factory:row{spacing=12,
+            factory:static_text{title=scope,font='<system/bold>',width=406},
+            button('inspect','Inspect photos',168,#shoot.videos<#captured)},
         factory:static_text{title=nextStep,font='<system/bold>'},
         factory:static_text{title=nextText,width=width,height_in_lines=2},
         factory:row(actions),
@@ -159,6 +162,8 @@ local function run(ctx)
     root=nil
     if choice=='export' and yellow>0 then
         assert(loadfile(modulePath('ExportBatch')))(shoot.yellow)
+    elseif choice=='inspect' then
+        dofile(modulePath('PhotoAssessment')).show(captured,active)
     elseif choice=='import' then
         dofile(modulePath('ResultImport')).run(true,captured)
     elseif choice=='review' and #shoot.review>0 then
