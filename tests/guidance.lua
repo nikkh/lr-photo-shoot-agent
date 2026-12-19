@@ -140,14 +140,16 @@ assert(model.stage(p)=='Editing advice' and model.stage(p,'formatted')=='Other l
 assert(run().assessment.editingGuidance==nil)
 put('manifest.csv',manifest..'26'..tail)
 assert(not pcall(run))
-local stable=dofile(_PLUGIN.path..'/Info.lua').VERSION
-local stableVersion=string.format('%d.%d.%d.%d',stable.major,stable.minor,stable.revision,stable.build)
-assert(stableVersion=='2.0.0.0')
-put('manifest.csv',manifest..stable.build..tail)
-assert(not pcall(run),'Stable export must reject an obsolete grey-label stage')
-batch(true,'Crop the marquee.')
-put('manifest.csv',manifest..stable.build..tail)
-assert(run().assessment.editingGuidance=='Crop the marquee.')
+local current=dofile(_PLUGIN.path..'/Info.lua').VERSION
+local currentVersion=string.format('%d.%d.%d.%d',current.major,current.minor,current.revision,current.build)
+for _,version in ipairs({'2.0.0.0',currentVersion}) do
+    put('metadata.csv',oldMetadata:sub(1,-2))
+    put('manifest.csv','Key,Value\nPluginVersion,'..version..tail)
+    assert(not pcall(run),'Current label rules must reject an obsolete grey-label stage')
+    batch(true,'Crop the marquee.')
+    put('manifest.csv','Key,Value\nPluginVersion,'..version..tail)
+    assert(run().assessment.editingGuidance=='Crop the marquee.')
+end
 p.getRawMetadata=originalRaw
 p.getFormattedMetadata=originalFormatted
 

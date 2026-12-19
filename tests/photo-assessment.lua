@@ -154,7 +154,13 @@ local rejected=photo(28,5,'5')
 rejected.raw.pickStatus=-1
 local clip=photo(29,5,'5')
 clip.raw.isVideo=true
-local catalogue={both,manual,below,notReady,coastOnly,townOnly,rejected,clip}
+local five=photo(30,2,'5')
+local undated=photo(31,nil,'3')
+five.raw.dateTimeOriginalISO8601='2026-08-02T10:00:00'
+manual.raw.dateTimeOriginalISO8601='2024-01-10T00:00:00'
+below.raw.dateTimeOriginalISO8601='2025-07-01T00:00:00'
+undated.raw.dateTimeOriginalISO8601=nil
+local catalogue={both,manual,below,notReady,coastOnly,townOnly,rejected,clip,five,undated}
 local rawCalls,assessmentCalls=0,0
 local function readBatch(photos,fields,source)
     local result={}
@@ -173,12 +179,12 @@ sdk.LrApplication={activeCatalog=function() return {
     getAllPhotos=function() return catalogue end,
     batchGetRawMetadata=function(_,photos,fields)
         rawCalls=rawCalls+1
-        assert(#photos==(rawCalls==1 and 8 or 5))
+        assert(#photos==(rawCalls==1 and 10 or 7))
         return readBatch(photos,fields,'raw')
     end,
     batchGetPropertyForPlugin=function(_,photos,plugin,fields)
         assessmentCalls=assessmentCalls+1
-        assert(#photos==5 and plugin==_PLUGIN and #fields==1 and fields[1]=='aiRating')
+        assert(#photos==7 and plugin==_PLUGIN and #fields==1 and fields[1]=='aiRating')
         return readBatch(photos,fields,'props')
     end,
     setSelectedPhotos=function() error('Portfolio inspector changed Lightroom selection') end,
@@ -191,11 +197,30 @@ function dofile(path)
     end} end
     return realDo(path)
 end
+local graphChecked=false
 sdk.LrDialogs.presentModalDialog=function(args)
+    if args.title=='AI five-star trend' then
+        local rows=args.contents.children[4].children[1].children
+        assert(#rows==3)
+        local expected={{'2024','—','No AI assessments'},
+            {'2025','0.0%','0 of 1'},{'2026','33.3%','1 of 3'}}
+        for i,row in ipairs(rows) do
+            assert(row.children[1].title==expected[i][1])
+            assert(row.children[3].title==expected[i][2])
+            assert(row.children[4].title==expected[i][3])
+            assert((row.children[2].title~='')==(i==3))
+        end
+        graphChecked=true
+        return 'ok'
+    end
     assert(args.title=='Portfolio dashboard')
     dialog=args.contents;stopped=nil
     local props=dialog.bind_to_object
-    assert(props.candidateTitle=='Open 3 candidates')
+    assert(props.candidateTitle=='Open 4 candidates')
+    if not graphChecked then
+        title(dialog,'AI five-star trend…').action()
+        return stopped
+    end
     local scopes={}
     for _,item in ipairs(dialog.children[1].items) do scopes[item.title]=item.value end
     props.scope=assert(scopes['Project  /  Town'])
@@ -210,7 +235,7 @@ sdk.LrDialogs.presentModalDialog=function(args)
 end
 realDo(_PLUGIN.path..'/PortfolioDashboard.lua')
 dofile=realDo
-assert(rawCalls==2 and assessmentCalls==1)
+assert(rawCalls==2 and assessmentCalls==1 and graphChecked)
 assert(opened.title=='Portfolio candidates · Project  /  River')
 assert(#opened.photos==2 and opened.photos[1]==both and opened.photos[2]==manual)
 print('Photo assessment navigation, unrated photos and project candidate filters passed')
