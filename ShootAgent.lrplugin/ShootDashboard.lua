@@ -92,14 +92,14 @@ local function run(ctx)
         nextStep='Shoot progress'
         nextText='Select a different set in Grid to work on another part of the shoot.'
     end
-    local actions=factory:row{spacing=10,
+    local actions={spacing=10,
         button('export','Export '..yellow..' for classification',208,yellow>0),
         button('import','Import results',132,true)}
     if missing>0 then
         actions[#actions+1]=button('missingGPS','Show '..missing..' without GPS',164,true)
     end
 
-    local stages=factory:column{spacing=6,place_vertical=0,
+    local stages={spacing=6,place_vertical=0,
         factory:static_text{title='Shoot progress',font='<system/bold>'},
         row('cull','Still to pick or reject'),
         row('develop','Picked · To develop'),
@@ -109,7 +109,7 @@ local function run(ctx)
         row('other','Other labels or flags')}
     if #shoot.videos>0 then stages[#stages+1]=row('videos','Videos (classification skips these)') end
 
-    local ratings=factory:column{spacing=5,
+    local ratings={spacing=5,
         factory:static_text{title='Ready photos with both ratings: '..shoot.paired,font='<system/bold>'},
         factory:row{spacing=10,
             factory:static_text{title='Stars',width=50},
@@ -129,10 +129,10 @@ local function run(ctx)
         factory:static_text{title=scope,font='<system/bold>'},
         factory:static_text{title=nextStep,font='<system/bold>'},
         factory:static_text{title=nextText,width=width,height_in_lines=2},
-        actions,
+        factory:row(actions),
         factory:separator{fill_horizontal=1},
         factory:row{spacing=28,
-            stages,
+            factory:column(stages),
             factory:column{spacing=6,place_vertical=0,
                 factory:static_text{title='Photographs worth a second look',font='<system/bold>'},
                 row('review','Follow-up decisions'),
@@ -140,7 +140,7 @@ local function run(ctx)
                 row('manualHigher','You rated higher'),
                 row('candidates','Possible portfolio candidates'),
                 factory:spacer{height=6},
-                ratings}},
+                factory:column(ratings)}},
         factory:separator{fill_horizontal=1},
         factory:static_text{title='Choose a count to work on that group. In Grid, select a whole shoot or any subset to start again.',width=width,height_in_lines=2}}
     local choice=Dialogs.presentModalDialog{title='Shoot dashboard',contents=root,actionVerb='Close',cancelVerb='< exclude >'}
