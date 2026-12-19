@@ -118,7 +118,7 @@ function p:getRawMetadata(k)
     assert(k~='label','Label text is formatted metadata')
     return originalRaw(self,k)
 end
-assert(model.stage(p)=='Editing advice' and model.stage(p,true)=='Other label')
+assert(model.stage(p)=='Editing advice' and model.stage(p,'raw')=='Other label')
 batch(true,'Crop the marquee.')
 local metadata=assert(io.open(dir..'/metadata.csv','rb'))
 local oldMetadata=metadata:read('*a'):gsub(',Editing advice\n',',Other label\n')
@@ -131,7 +131,17 @@ put('manifest.csv',manifest..'24'..tail)
 assert(run().assessment.editingGuidance==nil)
 put('manifest.csv',manifest..'25'..tail)
 assert(not pcall(run))
+local originalFormatted=p.getFormattedMetadata
+function p:getFormattedMetadata(k)
+    assert(k~='label','Lightroom does not supply label text for this grey photo')
+    return originalFormatted(self,k)
+end
+assert(model.stage(p)=='Editing advice' and model.stage(p,'formatted')=='Other label')
+assert(run().assessment.editingGuidance==nil)
+put('manifest.csv',manifest..'26'..tail)
+assert(not pcall(run))
 p.getRawMetadata=originalRaw
+p.getFormattedMetadata=originalFormatted
 
 for path in pairs(paths) do os.remove(path) end
 assert(fs.rmdir(dir))

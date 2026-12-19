@@ -1,4 +1,4 @@
-# Shoot Agent 2.0 Preview 25
+# Shoot Agent 2.0 Preview 26
 
 ## Set photographic intent
 
@@ -43,6 +43,8 @@ Preview 23 also fixes a Preview 22 display issue where Previous and Next could u
 Native Lightroom acceptance of the inspector and portfolio actions is pending. The SDK-mock suite covers navigation, unassessed photos, selection scope and projects with and without candidates.
 
 ## Shoot dashboard
+
+Preview 26 counts a picked still with a grey Lightroom colour and unavailable label text as **Picked · To develop**. Readable custom labels remain in **Other labels or flags**. This uses Lightroom’s existing flags and labels.
 
 Preview 25 shows Lightroom's Pick, Unflagged and Reject totals separately from workflow stages. For a picked still with no label text, the dashboard uses **Picked · To develop** when Lightroom reports an ambiguous colour. Custom label text keeps the photo in **Other labels or flags**. Open that count to see the flag and label combinations and select the photos in Grid if desired.
 
