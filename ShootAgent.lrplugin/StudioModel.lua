@@ -2,19 +2,21 @@
 local M={}
 local function mod(name) return dofile(import('LrPathUtils').child(_PLUGIN.path,name..'.lua')) end
 
-function M.stage(p,legacyLabel)
+function M.stage(p,legacyReader)
     if p:getRawMetadata('isVideo') then return 'Video' end
     local c=p:getRawMetadata('colorNameForLabel')
     if p:getRawMetadata('pickStatus')==-1 or c=='red' then return 'Rejected' end
-    if legacyLabel and c=='none' then return 'Editing advice' end
-    -- Lightroom exposes the label text as formatted metadata.
-    if c==nil or c=='' or c=='none' or c=='gray' or c=='grey' or c=='white' then
+    if legacyReader=='raw' and c=='none' then return 'Editing advice' end
+    local grey=c=='gray' or c=='grey'
+    -- A grey Lightroom label indicator with no readable label text is unlabelled.
+    if c==nil or c=='' or c=='none' or grey or c=='white' then
         local ok,label=pcall(function()
-            if legacyLabel then return p:getRawMetadata('label') end
+            if legacyReader=='raw' then return p:getRawMetadata('label') end
             return p:getFormattedMetadata('label')
         end)
         if ok and (label==nil or label=='') then return 'Editing advice' end
         if not ok and c=='none' then return 'Editing advice' end
+        if not legacyReader and grey and (not ok or label==false) then return 'Editing advice' end
     end
     if c=='yellow' or c=='green' then return 'Constructive critique' end
     return 'Other label'

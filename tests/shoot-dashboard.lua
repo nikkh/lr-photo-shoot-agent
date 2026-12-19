@@ -60,6 +60,22 @@ local otherLabels=model.shoot({emptyLabel,custom})
 same(otherLabels.develop,emptyLabel)
 same(otherLabels.other,custom)
 assert(otherLabels.flags[1]==2)
+local greyPicks={}
+for i=1,44 do
+    local grey=photo(i+100,1,i%2==0 and 'grey' or 'gray')
+    if i%3==0 then
+        grey.getFormattedMetadata=function() return false end
+    else
+        grey.getFormattedMetadata=function() error('No formatted label available') end
+    end
+    greyPicks[#greyPicks+1]=grey
+end
+local unlabelled=model.shoot(greyPicks)
+assert(unlabelled.flags[1]==44 and #unlabelled.develop==44 and #unlabelled.other==0)
+local white=photo(300,1,'white')
+white.getFormattedMetadata=function() error('No formatted label available') end
+same(model.shoot({white}).other,white)
+
 assert(s.paired==2 and s.manual[2]==1 and s.manual[5]==1 and s.ai[4]==1 and s.ai[3]==1 and s.ai[5]==0)
 assert(not model.shoot(full,function() return false end))
 same(model.shoot({otherShoot}).missingGPS,otherShoot)
