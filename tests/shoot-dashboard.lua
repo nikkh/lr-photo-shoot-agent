@@ -121,6 +121,12 @@ function loadfile(path)
     return realLoad(path)
 end
 function dofile(path)
+    if path:match('/PhotoAssessment%.lua$') then
+        return {show=function(photos,active)
+            assert(not modal and active==photos[1])
+            command,commandPhotos='inspect',photos
+        end}
+    end
     if path:match('/ResultImport%.lua$') then
         return {run=function(apply,photos)
             assert(apply and not modal)
@@ -168,6 +174,10 @@ assert(not command and notice=='Shoot dashboard')
 open(full,'10 photos selected · 1 video','Export 2 for classification',function() current={otherShoot} end)
 assert(command=='export')
 same(commandPhotos,yellow,missing)
+same(current,otherShoot)
+open({develop,unrated},'2 photos selected','Inspect photos',function() current={otherShoot} end)
+assert(command=='inspect')
+same(commandPhotos,develop,unrated)
 same(current,otherShoot)
 open(full,'10 photos selected · 1 video','Import results',function() current={otherShoot} end)
 assert(command=='import')

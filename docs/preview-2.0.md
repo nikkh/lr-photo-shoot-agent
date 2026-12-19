@@ -1,4 +1,13 @@
-# Shoot Agent 2.0 Preview 21
+# Shoot Agent 2.0 Preview 22
+
+## Inspect a photograph and open portfolio candidates
+
+- In Lightroom Grid, select one photo or a group. Open **Library → Plug-in Extras → Shoot dashboard**, then choose **Inspect photos**. The inspector starts on the active Lightroom photo if it is a still. Use **Previous** and **Next** to work through the selected stills.
+- The large preview sits alongside Lightroom and AI ratings, the AI score and its five criteria, the assessment rationale, editing guidance and photo metadata. The details pane scrolls when needed. Photos without an assessment can still be inspected.
+- Open **Portfolio dashboard**, choose an existing project and click **Open … candidates**. The list contains that project's picked green photos with four or five stars from either Lightroom or the AI. The same control works on the overall and year views. The inspector uses the chosen list without changing the Grid selection.
+- Portfolio candidates are a shortlist for your judgement of how a photo contributes to the project.
+
+Native Lightroom acceptance of the inspector and portfolio actions is pending. The SDK-mock suite covers navigation, unassessed photos, selection scope and projects with and without candidates.
 
 ## Shoot dashboard
 
@@ -60,4 +69,4 @@ For new batches, follow the manifest’s AssessmentResultHeader and EditingGuida
 
 Photos with a single matching question can be reviewed together. Use Review individually for corrections or multiple questions. Marks last for the current session only. Administration retains the earlier review controls.
 
-The Portfolio dashboard is a read-only summary. Portfolio sequencing, curation states, crop overlays, saved critique history and an integrated AI service are outside this preview. No private correction plan ships in this build. Native layout and rendering require live testing in Lightroom Classic.
+The Portfolio dashboard and photo inspector are read-only. Portfolio sequencing, curation states, crop overlays, saved critique history and an integrated AI service are outside this preview. No private correction plan ships in this build. Native layout and rendering require live testing in Lightroom Classic.

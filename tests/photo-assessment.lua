@@ -1,0 +1,173 @@
+_PLUGIN={path='ShootAgent.lrplugin'}
+local sdk={}
+function import(name) return sdk[name] end
+local realDo=dofile
+local function noop() end
+sdk.LrPathUtils={child=function(a,b) return a..'/'..b end}
+sdk.LrTasks={startAsyncTask=function(fn) fn() end,pcall=pcall,yield=noop}
+sdk.LrFunctionContext={callWithContext=function(_,fn) fn({}) end}
+sdk.LrProgressScope=function()
+    return {setCancelable=noop,setPortionComplete=noop,done=noop,isCanceled=function() return false end}
+end
+sdk.LrBinding={makePropertyTable=function()
+    local state,observers={},{}
+    function state:addObserver(key,fn) observers[key]=fn end
+    return setmetatable({},{__index=state,__newindex=function(_,key,value)
+        state[key]=value
+        if observers[key] then observers[key]() end
+    end})
+end}
+sdk.LrView={bind=function(key) return key end,osFactory=function()
+    return setmetatable({},{__index=function(_,kind)
+        return function(_,items)
+            local node={kind=kind,children={}}
+            for key,value in pairs(items) do
+                if type(key)=='number' then node.children[key]=value else node[key]=value end
+            end
+            return node
+        end
+    end})
+end}
+local dialog,stopped,notice
+sdk.LrDialogs={
+    message=function(title,details,kind)
+        assert(kind~='critical',details)
+        notice=title
+    end,
+    stopModalWithResult=function(root,result)
+        assert(root==dialog and not stopped)
+        stopped=result
+    end}
+local function find(node,check)
+    if check(node) then return node end
+    for _,child in ipairs(node.children) do
+        local match=find(child,check)
+        if match then return match end
+    end
+end
+local function title(node,name)
+    return assert(find(node,function(view) return view.title==name end),name)
+end
+local function photo(id,rating,ai)
+    local raw={rating=rating,pickStatus=1,colorNameForLabel='green',dateTimeOriginalISO8601='2026-10-02T12:04:06'}
+    local formatted={fileName='Photo-'..id..'.cr3',cameraModel='Camera',lens='Telephoto',
+        title='Bird on a branch',isoSpeedRating='ISO 320',city='Locality'}
+    local properties={aiRating=ai}
+    return {localIdentifier=id,raw=raw,props=properties,
+        getRawMetadata=function(_,key) return raw[key] end,
+        getFormattedMetadata=function(_,key) return formatted[key] end,
+        getPropertyForPlugin=function(_,_,key) return properties[key] end}
+end
+local list={}
+for i=1,12 do list[i]=photo(i,0,nil) end
+local paired=list[10]
+paired.raw.rating=3
+paired.props.aiRating='4'
+paired.props.aiScore='76.0'
+paired.props.aiComposition='8'
+paired.props.aiFocus='7'
+paired.props.aiExposure='8'
+paired.props.aiImpact='8'
+paired.props.aiCleanliness='6'
+paired.props.aiRationale='The wings and open sky balance the frame.'
+paired.props.editingGuidance='Lift the shadows slightly.'
+local video=photo(99,0,nil)
+video.raw.isVideo=true
+table.insert(list,1,video)
+local inspector=realDo(_PLUGIN.path..'/PhotoAssessment.lua')
+local count=0
+local function visiblePhoto(root,expected)
+    local view=assert(find(root,function(node)
+        return node.kind=='row' and node.visible and root.bind_to_object[node.visible]
+    end))
+    assert(view.children[1].photo.localIdentifier==expected)
+    return view
+end
+sdk.LrDialogs.presentModalDialog=function(args)
+    count=count+1
+    dialog=args.contents;stopped=nil
+    assert(args.title=='Photo assessment')
+    if count==1 then
+        local view=visiblePhoto(dialog,10)
+        title(view,'Lightroom: 3/5   ·   AI: 4/5 · 76.0/100')
+        title(view,'Composition 8/10 · Focus 7/10 · Exposure 8/10 · Impact 8/10 · Cleanliness 6/10')
+        title(view,'The wings and open sky balance the frame.')
+        title(view,'Lift the shadows slightly.')
+        title(view,'Bird on a branch\n2026-10-02 12:04:06\nCamera · Telephoto\nISO 320\nLocality')
+        title(dialog,'Previous').action()
+        visiblePhoto(dialog,9)
+        title(dialog,'Next').action()
+        visiblePhoto(dialog,10)
+        title(dialog,'Next').action()
+        assert(stopped=='continue')
+    else
+        local view=visiblePhoto(dialog,11)
+        title(view,'Lightroom: Unrated   ·   AI: Unassessed')
+        title(view,'No assessment rationale available.')
+        title(dialog,'Next').action()
+        visiblePhoto(dialog,12)
+        assert(not dialog.bind_to_object.following)
+    end
+    dialog=nil
+    return stopped or 'ok'
+end
+inspector.show(list,paired)
+assert(count==2)
+inspector.show({video},video)
+assert(count==2 and notice=='Photo assessment')
+
+local function kw(name,parent)
+    return {getName=function() return name end,getParent=function() return parent end}
+end
+local projects=kw('~Project',kw('~PHOTOGRAPHY'))
+local river=kw('River',projects)
+local coast=kw('Coast',projects)
+local town=kw('Town',projects)
+local both=photo(22,3,'4')
+local manual=photo(23,4,nil)
+local below=photo(24,3,'3')
+local notReady=photo(25,5,'5')
+local coastOnly=photo(26,5,nil)
+local townOnly=photo(27,2,'3')
+both.raw.keywords={river,kw('Chapter',river),coast}
+manual.raw.keywords={river}
+below.raw.keywords={river}
+notReady.raw.keywords={river}
+notReady.raw.colorNameForLabel='yellow'
+coastOnly.raw.keywords={coast}
+townOnly.raw.keywords={town}
+local catalogue={both,manual,below,notReady,coastOnly,townOnly}
+sdk.LrApplication={activeCatalog=function() return {
+    getAllPhotos=function() return catalogue end,
+    setSelectedPhotos=function() error('Portfolio inspector changed Lightroom selection') end,
+} end}
+local opened
+function dofile(path)
+    if path:match('/PhotoAssessment%.lua$') then return {show=function(photos,active,label)
+        assert(not dialog and not active)
+        opened={photos=photos,title=label}
+    end} end
+    return realDo(path)
+end
+sdk.LrDialogs.presentModalDialog=function(args)
+    assert(args.title=='Portfolio dashboard')
+    dialog=args.contents;stopped=nil
+    local props=dialog.bind_to_object
+    assert(props.candidateTitle=='Open 3 candidates')
+    local scopes={}
+    for _,item in ipairs(dialog.children[1].items) do scopes[item.title]=item.value end
+    props.scope=assert(scopes['Project  /  Town'])
+    assert(not props.hasCandidates)
+    title(dialog,'candidateTitle').action()
+    assert(not stopped)
+    props.scope=assert(scopes['Project  /  River'])
+    assert(props.candidateTitle=='Open 2 candidates')
+    title(dialog,'candidateTitle').action()
+    dialog=nil
+    return stopped
+end
+realDo(_PLUGIN.path..'/PortfolioDashboard.lua')
+dofile=realDo
+assert(opened.title=='Portfolio candidates · Project  /  River')
+assert(#opened.photos==2 and opened.photos[1]==both and opened.photos[2]==manual)
+print('Photo assessment navigation, unrated photos and project candidate filters passed')

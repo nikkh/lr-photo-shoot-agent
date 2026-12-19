@@ -86,6 +86,11 @@ function M.add(s,p)
     local stage=M.stage(p)
     local k=stage=='Editing advice' and 'edit' or stage=='Constructive critique' and 'critique' or 'other'
     s[k]=s[k]+1
+    return rating,ai
+end
+
+function M.portfolioCandidate(manual,ai)
+    return manual==4 or manual==5 or ai==4 or ai==5
 end
 -- Primary workflow buckets are exclusive. Review and quality lists can overlap.
 function M.shoot(photos,advance)
@@ -138,7 +143,7 @@ function M.shoot(photos,advance)
             if ai>manual then add(s.aiHigher,photo)
             elseif manual>ai then add(s.manualHigher,photo) end
         end
-        if manual==4 or manual==5 or ai==4 or ai==5 then add(s.candidates,photo) end
+        if M.portfolioCandidate(manual,ai) then add(s.candidates,photo) end
     end
     return s
 end
