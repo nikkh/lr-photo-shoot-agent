@@ -79,12 +79,19 @@ sdk.LrProgressScope=function()
 end
 sdk.LrView={osFactory=function()
     return setmetatable({},{__index=function(_,kind)
-        return function(_,item) item.kind=kind;return item end
+        return function(_,items)
+            -- Lightroom builds the view from the children present at this call.
+            local node={kind=kind,children={}}
+            for key,value in pairs(items) do
+                if type(key)=='number' then node.children[key]=value else node[key]=value end
+            end
+            return node
+        end
     end})
 end}
 local function locate(node,match)
     if match(node) then return node end
-    for _,child in ipairs(node) do
+    for _,child in ipairs(node.children) do
         local found=locate(child,match)
         if found then return found end
     end
@@ -123,12 +130,22 @@ local function open(selection,title,button,afterOpen)
         assert(dialog.title=='Shoot dashboard' and #selection>0)
         modal=dialog.contents
         assert(locate(modal,function(item) return item.title==title end))
+        local counts=locate(modal,function(item)
+            return item.kind=='column' and item.children[1].title=='Ready photos with both ratings: 2'
+        end)
+        if selection==full then
+            assert(counts and #counts.children==7,'Five rating rows must appear after the table header')
+            local expected={{'5','1','0'},{'4','0','1'},{'3','0','1'},{'2','1','0'},{'1','0','0'}}
+            for i,values in ipairs(expected) do
+                for j,value in ipairs(values) do assert(counts.children[i+2].children[j].title==value) end
+            end
+        end
         if afterOpen then afterOpen() end
         if button then
             local control
-            if button=='Follow-up decisions' or button=='AI rated higher' then
-                local row=locate(modal,function(item) return item.kind=='row' and item[1].title==button end)
-                control=row[2]
+            if button=='Follow-up decisions' or button=='AI rated higher' or button=='Videos (classification skips these)' then
+                local row=locate(modal,function(item) return item.kind=='row' and item.children[1].title==button end)
+                control=row.children[2]
             else
                 control=locate(modal,function(item) return item.title==button and item.kind=='push_button' end)
             end
@@ -152,6 +169,9 @@ same(commandPhotos,cull,develop,yellow,missing,aiHigher,manualHigher,unrated,rej
 open(full,'10 photos selected · 1 video','Follow-up decisions',function() current={otherShoot} end)
 assert(command=='review')
 same(commandPhotos,aiHigher)
+open(full,'10 photos selected · 1 video','Videos (classification skips these)')
+assert(grid and not command)
+same(current,video)
 open({yellow,missing},'2 photos selected','Show 1 without GPS')
 assert(grid and not command)
 same(current,missing)
