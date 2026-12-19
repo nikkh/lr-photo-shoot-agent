@@ -14,12 +14,12 @@ local function inspect(catalog,only)
             local parent=layout.group(catalog,name)
             for _,d in ipairs(defs) do
                 local qualified=name..' / '..d[1]
-                local set=parent and layout.find(parent,d[1],true)
-                local collection=parent and layout.find(parent,d[1],false)
-                if set or (collection and not collection:isSmartCollection()) then
+                local collection,container,conflict
+                if parent then collection,container,conflict=layout.managedView(parent,name,d[1]) end
+                if conflict or (collection and not collection:isSmartCollection()) then
                     retained[#retained+1]=qualified
                 elseif not collection then
-                    actions[#actions+1]={group=name,name=d[1],new=d[2],parent=parent and parent.localIdentifier}
+                    actions[#actions+1]={group=name,name=d[1],new=d[2],parent=container and container.localIdentifier}
                 else
                     local before=collection:getSearchDescription()
                     if not rules.same(before,d[2]) then
@@ -29,7 +29,7 @@ local function inspect(catalog,only)
                         end
                         if known and type(collection.setSearchDescription)=='function' then
                             actions[#actions+1]={group=name,name=d[1],new=d[2],old=before,
-                                id=collection.localIdentifier,parent=parent.localIdentifier,collection=collection}
+                                id=collection.localIdentifier,parent=container.localIdentifier,collection=collection}
                         else
                             retained[#retained+1]=qualified
                         end
@@ -74,7 +74,8 @@ local function configure(catalog,only)
                     parent=assert(catalog:createCollectionSet(name,container,false))
                 end
                 parents[a.group]=parent
-                assert(catalog:createSmartCollection(a.name,a.new,parent,false))
+                local _,container=layout.managedView(parent,a.group,a.name)
+                assert(catalog:createSmartCollection(a.name,a.new,container,false))
             end
         end
     end)

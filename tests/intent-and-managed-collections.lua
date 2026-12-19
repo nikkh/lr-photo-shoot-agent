@@ -99,6 +99,14 @@ function catalogue:createSmartCollection(name,rule,parent)
     function c:isSmartCollection() return true end
     function c:getSearchDescription() return self.rule end
     function c:setSearchDescription(nextRule) self.rule=nextRule end
+    local current=parent
+    function c:setParent(target)
+        for i,view in ipairs(current.children) do
+            if view==self then table.remove(current.children,i);break end
+        end
+        target.children[#target.children+1]=self
+        current=target
+    end
     function c:delete() error('Tidy-up deleted a collection') end
     parent.children[#parent.children+1]=c
     return c
@@ -141,3 +149,51 @@ local finished=writes
 run()
 assert(writes==finished and previews==3)
 print('Manual photographic intent, restoring AI, and managed collection tidy-up passed')
+
+-- Exercise the preview and apply against an already consolidated catalogue.
+local review=collectionSet(layout.groups.Review,root)
+local outstanding=catalogue:createSmartCollection(rules.review[1][1],rules.review[1][2],review)
+local proposed=catalogue:createSmartCollection(rules.review[2][1],rules.review[2][2],review)
+local conflicts=catalogue:createSmartCollection(rules.review[3][1],customRule,review)
+local identification=catalogue:createSmartCollection(rules.review[4][1],rules.review[4][2],review)
+local shortlist=layout.find(ratings,'Four stars and above',false)
+local editedBetween=false
+local moveChoice,viewText
+sdk.LrDialogs.presentModalDialog=function(d)
+    assert(d.title=='Preview a simpler Collections panel')
+    viewText=d.contents[2][1].title
+    assert(viewText:find('Outstanding Issues',1,true) and viewText:find('Four stars and above',1,true))
+    if editedBetween then proposed:setSearchDescription(customRule) end
+    return moveChoice
+end
+local starting=writes
+moveChoice='cancel'
+mod('CompactSmartCollections')
+assert(writes==starting and not layout.find(review,'Issue types',true))
+assert(viewText:find('Issue types',1,true) and viewText:find('Individual star ratings',1,true))
+assert(viewText:find('Metadata Conflicts',1,true) and viewText:find('Kept in place',1,true))
+moveChoice='ok'
+editedBetween=true
+mod('CompactSmartCollections')
+assert(alerts[#alerts][3]=='critical' and not layout.find(review,'Issue types',true))
+assert(layout.find(ratings,'5 stars',false)==standardRating)
+editedBetween=false
+proposed:setSearchDescription(rules.review[2][2])
+mod('CompactSmartCollections')
+local issues=assert(layout.find(review,'Issue types',true))
+local bands=assert(layout.find(ratings,'Individual star ratings',true))
+assert(layout.find(review,outstanding:getName(),false)==outstanding and layout.find(review,conflicts:getName(),false)==conflicts)
+assert(layout.find(issues,proposed:getName(),false)==proposed and layout.find(issues,identification:getName(),false)==identification)
+assert(layout.find(ratings,shortlist:getName(),false)==shortlist and #bands.children==5)
+assert(layout.find(bands,'5 stars',false)==standardRating and standardRating.localIdentifier==standardRatingId)
+assert(layout.referencePath('Photo Shoot Agent / 03 - AI Ratings / Individual star ratings / ','5 stars')
+    =='Photo Shoot Agent / 03 - AI Ratings / 5 stars')
+assert(layout.referencePath('Photo Shoot Agent / 03 - AI Ratings / Individual star ratings / ','My own view')
+    =='Photo Shoot Agent / 03 - AI Ratings / Individual star ratings / My own view')
+local after=writes
+mod('CompactSmartCollections')
+assert(writes==after and not viewText:find('move here',1,true))
+-- Tidy-up continues to work inside the more compact layout and creates no duplicate.
+run()
+assert(writes==after and not layout.find(ratings,'5 stars',false))
+print('Collection preview, stale plan, compaction, custom views and repeat runs passed')

@@ -23,6 +23,14 @@ M.workflow={
     {'07 - Classified - Review Required',intersect(green,pick,still,open),{intersect(green,open)}},
 }
 
+M.review={
+    {'Outstanding Issues',intersect(open)},
+    {'Proposed Keywords',intersect(open,rule(prefix..'proposedKeywords','notEmpty',''))},
+    {'Metadata Conflicts',intersect(open,rule(prefix..'reviewCategories','all','Metadata conflict'))},
+    {'Identification Required',intersect(open,{combine='union',rule(prefix..'reviewCategories','all','Species'),
+        rule(prefix..'reviewCategories','all','Subject identification')})},
+}
+
 M.ratings={}
 local function rating(score) return rule(prefix..'aiRating','all',tostring(score)) end
 local function addRating(name,filter)
