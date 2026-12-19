@@ -25,7 +25,6 @@ local commands={
     {title='Keywords — Preview unused keyword definitions',value='PreviewUnusedKeywords.lua'},
     {title='Keywords — Preview hierarchy restructuring',value='PreviewRestructure.lua'},
     {title='Keywords — Apply hierarchy restructuring',value='ApplyRestructure.lua'},
-    {title='Collections — Create Photographic Library',value='IntentCollections.lua'},
     {title='Testing — Create Test Collections',value='CreateTestCollections.lua'},
     {title='Keywords — Retire production keyword assignments',value='RetireProductionKeywords.lua'},
     {title='Recovery — Restore Previous Metadata',value='RestoreMetadata.lua'},

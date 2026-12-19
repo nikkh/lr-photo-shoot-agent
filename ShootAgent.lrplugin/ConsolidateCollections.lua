@@ -1,3 +1,4 @@
+local managed=dofile(import('LrPathUtils').child(_PLUGIN.path,'ManagedSmartCollectionRules.lua'))
 local Tasks=import 'LrTasks'
 local App=import 'LrApplication'
 local Dialogs=import 'LrDialogs'
@@ -8,17 +9,8 @@ local prefix='sdktext:com.nikkh.lr-photo-shoot-agent.'
 local function rule(criteria,operation,value) return {criteria=criteria,operation=operation,value=value} end
 local function desc(...) local t={...}; t.combine='intersect'; return t end
 local open=rule(prefix..'reviewStatus','all','Review required')
-local complete=rule(prefix..'reviewStatus','all','Complete')
 local defs={
-    Workflow={
-        {'01 - Awaiting Assessment',desc(rule('pick','==',0))},
-        {'02 - Awaiting Development',desc(rule('pick','==',1),rule('labelColor','==','none'))},
-        {'03 - Awaiting Classification',desc(rule('labelColor','==',2),rule('pick','!=',-1),rule('fileFormat','!=','VIDEO'))},
-        {'04 - Ready for Use',desc(rule('pick','==',1),rule('labelColor','==',3),complete)},
-        {'05 - Rejected',desc(rule('pick','==',-1),rule('labelColor','!=',1))},
-        {'06 - To Delete',desc(rule('pick','==',-1),rule('labelColor','==',1))},
-        {'07 - Classified - Review Required',desc(rule('labelColor','==',3),open)},
-    },
+    Workflow=managed.workflow,
     Review={
         {'Outstanding Issues',desc(open)},
         {'Proposed Keywords',desc(open,rule(prefix..'proposedKeywords','notEmpty',''))},
@@ -32,12 +24,8 @@ local defs={
         {'Missing Location',desc(rule('keywords','noneOf','~WHERE'))},
         {'Without Keywords',desc(rule('keywords','empty',''))},
     },
-    ['AI Ratings']={}
+    ['AI Ratings']=managed.ratings
 }
-local ai=defs['AI Ratings']
-for i=5,1,-1 do ai[#ai+1]={i..(i==1 and ' star' or ' stars'),desc(rule(prefix..'aiRating','all',tostring(i)),rule('fileFormat','!=','VIDEO'))} end
-ai[#ai+1]={'Four stars and above',desc({combine='union',rule(prefix..'aiRating','all','4'),rule(prefix..'aiRating','all','5')},rule('fileFormat','!=','VIDEO'))}
-ai[#ai+1]={'Not assessed',desc(rule(prefix..'aiRating','empty',''),rule('fileFormat','!=','VIDEO'),rule('pick','!=',-1))}
 local order={'Workflow','Review','AI Ratings','Shoot Classification Batches','Photo Shoot Agent - Genre Migration','Health'}
 local function same(a,b)
     if type(a)~=type(b) then return false end
@@ -70,7 +58,7 @@ Tasks.startAsyncTask(function()
                 assert(not (reviewSet and layout.find(reviewSet,'Outstanding Issues',false)),'Conflicting review queues')
             end
             if Dialogs.confirm('Consolidate Photo Shoot Agent collections?',
-                'Group existing Workflow, AI Ratings, batch history and migration queues under Photo Shoot Agent. Preserve collection identities. Add review and health diagnostics. Ready for Use will require completed review status. Existing personal/project collections and photo metadata remain unchanged. Existing custom rules are retained except the standard Ready for Use rule. Back up the catalogue first.',
+                'Group existing Workflow, AI Ratings, batch history and migration queues under Photo Shoot Agent. Preserve collection identities. Add review and health diagnostics. Create missing managed views with the current rules. Use Tidy Workflow and AI Ratings for existing views. Back up the catalogue first.',
                 'Consolidate','Cancel')~='ok' then return end
             if not root then
                 layout.gate(catalog,'Create Photo Shoot Agent root',function() assert(catalog:createCollectionSet('Photo Shoot Agent',nil,false)) end)
@@ -102,11 +90,7 @@ Tasks.startAsyncTask(function()
                     if c then
                         assert(c:isSmartCollection(),'Regular collection conflict: '..d[1])
                         if not same(c:getSearchDescription(),d[2]) then
-                            local originalReady=desc(rule('pick','==',1),rule('labelColor','==',3))
-                            if legacy=='Workflow' and d[1]=='04 - Ready for Use' and same(c:getSearchDescription(),originalReady) then
-                                assert(type(c.setSearchDescription)=='function','SDK cannot update Ready for Use rules')
-                                layout.gate(catalog,'Update Ready for Use',function() c:setSearchDescription(d[2]) end)
-                            else retained[#retained+1]=d[1] end
+                            retained[#retained+1]=d[1]
                         end
                     else
                         layout.gate(catalog,'Create '..d[1],function() assert(catalog:createSmartCollection(d[1],d[2],parent,false)) end)

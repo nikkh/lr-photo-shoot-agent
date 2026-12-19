@@ -127,6 +127,12 @@ function dofile(path)
             command,commandPhotos='inspect',photos
         end}
     end
+    if path:match('/PhotographicIntentDialog%.lua$') then
+        return {show=function(photos)
+            assert(not modal)
+            command,commandPhotos='intent',photos
+        end}
+    end
     if path:match('/ResultImport%.lua$') then
         return {run=function(apply,photos)
             assert(apply and not modal)
@@ -177,6 +183,10 @@ same(commandPhotos,yellow,missing)
 same(current,otherShoot)
 open({develop,unrated},'2 photos selected','Inspect photos',function() current={otherShoot} end)
 assert(command=='inspect')
+same(commandPhotos,develop,unrated)
+same(current,otherShoot)
+open({develop,unrated},'2 photos selected','Set photographic intent…',function() current={otherShoot} end)
+assert(command=='intent')
 same(commandPhotos,develop,unrated)
 same(current,otherShoot)
 open(full,'10 photos selected · 1 video','Import results',function() current={otherShoot} end)

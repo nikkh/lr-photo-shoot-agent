@@ -140,8 +140,9 @@ local function run(ctx)
     if #shoot.videos>0 then scope=scope..' · '..#shoot.videos..' video'..(#shoot.videos==1 and '' or 's') end
     root=factory:column{spacing=12,
         factory:row{spacing=12,
-            factory:static_text{title=scope,font='<system/bold>',width=406},
-            button('inspect','Inspect photos',168,#shoot.videos<#captured)},
+            factory:static_text{title=scope,font='<system/bold>',width=268},
+            button('inspect','Inspect photos',138,#shoot.videos<#captured),
+            button('intent','Set photographic intent…',168,#shoot.videos<#captured)},
         factory:static_text{title=nextStep,font='<system/bold>'},
         factory:static_text{title=nextText,width=width,height_in_lines=2},
         factory:row(actions),
@@ -164,6 +165,8 @@ local function run(ctx)
         assert(loadfile(modulePath('ExportBatch')))(shoot.yellow)
     elseif choice=='inspect' then
         dofile(modulePath('PhotoAssessment')).show(captured,active)
+    elseif choice=='intent' then
+        dofile(modulePath('PhotographicIntentDialog')).show(captured)
     elseif choice=='import' then
         dofile(modulePath('ResultImport')).run(true,captured)
     elseif choice=='review' and #shoot.review>0 then

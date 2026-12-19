@@ -5,14 +5,14 @@ local Views=import 'LrView'
 local Context=import 'LrFunctionContext'
 local Binding=import 'LrBinding'
 local commands={
+ {title='Tidy Workflow and AI Ratings',value='TidySmartCollections.lua'},
+ {title='Create or repair Photographic Library',value='IntentCollections.lua'},
  {title='Validate Smart Collections (read-only)',value='ValidateCollections.lua'},
  {title='Upgrade Catalogue Quality Smart Collections',value='ConfigureQualityCollectionsCommand.lua'},
  {title='Rationalise legacy Smart Collections',value='ProductionCollections.lua'},
  {title='Consolidate Photo Shoot Agent collections',value='ConsolidateCollections.lua'},
  {title='Build or refresh genre migration queues',value='GenreMigrationQueue.lua'},
  {title='Restore historical batch collections',value='RestoreBatchCollections.lua'},
- {title='Configure Workflow Smart Collections',value='ConfigureWorkflow.lua'},
- {title='Configure AI Rating Smart Collections',value='ConfigureAIRatings.lua'},
  {title='Export Smart Collection audit',value='SmartCollectionAudit.lua'},
 }
 Tasks.startAsyncTask(function()
