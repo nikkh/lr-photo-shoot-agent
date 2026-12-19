@@ -85,39 +85,35 @@ local function inspection(ctx,photos,index,title)
     local block=10
     local first=math.floor((index-1)/block)*block+1
     local last=math.min(first+block-1,#photos)
-    local views={place='overlapping'}
+    local previews={place='overlapping'}
+    local descriptions={}
     local root,nextIndex
-    local names={}
-    local function paragraph(content)
-        local lines=0
-        for line in (content..'\n'):gmatch('(.-)\n') do
-            lines=lines+math.max(1,math.ceil(#line/43))
-        end
-        return factory:static_text{title=content,width=348,height_in_lines=lines}
+    local detailLines=1
+    local function detailText(data)
+        return joined('\n\n',data.scores,
+            'AI assessment\n'..(data.rationale~='' and data.rationale or 'No assessment rationale available.'),
+            'Editing guidance\n'..(data.guidance~='' and data.guidance or 'No editing guidance available.'),
+            'Photo metadata\n'..data.metadata)
     end
-    local function heading(label)
-        return factory:static_text{title=label,font='<system/bold>',width=348}
-    end
-
     for i=first,last do
         local photo=photos[i]
         local data=describe(photo)
-        names[i]=data.name
+        data.details=detailText(data)
+        local lines=0
+        for line in (data.details..'\n'):gmatch('(.-)\n') do
+            lines=lines+math.max(1,math.ceil(#line/40))
+        end
+        detailLines=math.max(detailLines,lines)
+        descriptions[i]=data
         props['photo'..i]=i==index
-        local detail={spacing=6,heading(data.ratings),paragraph(data.intent)}
-        if data.scores~='' then detail[#detail+1]=paragraph(data.scores) end
-        detail[#detail+1]=heading('AI assessment')
-        detail[#detail+1]=paragraph(data.rationale~='' and data.rationale or 'No assessment rationale available.')
-        detail[#detail+1]=heading('Editing guidance')
-        detail[#detail+1]=paragraph(data.guidance~='' and data.guidance or 'No editing guidance available.')
-        detail[#detail+1]=heading('Photo metadata')
-        detail[#detail+1]=paragraph(data.metadata)
-        views[#views+1]=factory:row{spacing=16,visible=bind('photo'..i),
-            factory:catalog_photo{photo=photo,width=480,height=340,place_vertical=0},
-            factory:scrolled_view{width=390,height=340,horizontal_scroller=false,factory:column(detail)}}
+        previews[#previews+1]=factory:catalog_photo{photo=photo,width=480,height=340,visible=bind('photo'..i)}
     end
-    local function label()
-        props.current='Photo '..index..' of '..#photos..'  ·  '..names[index]
+    local function display()
+        local data=descriptions[index]
+        props.current='Photo '..index..' of '..#photos..'  ·  '..data.name
+        props.ratings=data.ratings
+        props.intent=data.intent
+        props.details=data.details
         props.previous=index>1
         props.following=index<#photos
     end
@@ -131,13 +127,19 @@ local function inspection(ctx,photos,index,title)
             props['photo'..index]=false
             index=target
             props['photo'..index]=true
-            label()
+            display()
         end
     end
-    label()
+    display()
     root=factory:column{bind_to_object=props,spacing=10,
         factory:static_text{title=bind('current'),font='<system/bold>',width=886},
-        factory:view(views),
+        factory:row{spacing=16,
+            factory:view(previews),
+            factory:scrolled_view{width=390,height=340,horizontal_scroller=false,
+                factory:column{spacing=6,
+                    factory:static_text{title=bind('ratings'),font='<system/bold>',width=348},
+                    factory:static_text{title=bind('intent'),width=348,height_in_lines=2},
+                    factory:static_text{title=bind('details'),width=348,height_in_lines=detailLines}}}},
         factory:row{spacing=10,
             factory:push_button{title='Previous',width=90,enabled=bind('previous'),action=function() move(-1) end},
             factory:push_button{title='Next',width=90,enabled=bind('following'),action=function() move(1) end},

@@ -83,33 +83,39 @@ function dofile(path)
     return realDo(path)
 end
 local function visiblePhoto(root,expected)
-    local view=assert(find(root,function(node)
-        return node.kind=='row' and node.visible and root.bind_to_object[node.visible]
+    local props=root.bind_to_object
+    local preview=assert(find(root,function(node)
+        return node.kind=='catalog_photo' and props[node.visible]
     end))
-    assert(view.children[1].photo.localIdentifier==expected)
-    return view
+    assert(preview.photo.localIdentifier==expected)
+    assert(props.current:find('Photo-'..expected..'.cr3',1,true))
+    return props
 end
 sdk.LrDialogs.presentModalDialog=function(args)
     count=count+1
     dialog=args.contents;stopped=nil
     assert(args.title=='Photo assessment')
     if count==1 then
-        local view=visiblePhoto(dialog,10)
-        title(view,'Lightroom: 3/5   ·   AI: 4/5 · 76.0/100')
-        title(view,'Composition 8/10 · Focus 7/10 · Exposure 8/10 · Impact 8/10 · Cleanliness 6/10')
-        title(view,'The wings and open sky balance the frame.')
-        title(view,'Lift the shadows slightly.')
-        title(view,'Bird on a branch\n2026-10-02 12:04:06\nCamera · Telephoto\nISO 320\nLocality')
+        local props=visiblePhoto(dialog,10)
+        assert(props.ratings=='Lightroom: 3/5   ·   AI: 4/5 · 76.0/100')
+        assert(props.details:find('Composition 8/10 · Focus 7/10 · Exposure 8/10 · Impact 8/10 · Cleanliness 6/10',1,true))
+        assert(props.details:find('The wings and open sky balance the frame.',1,true))
+        assert(props.details:find('Lift the shadows slightly.',1,true))
+        assert(props.details:find('Bird on a branch\n2026-10-02 12:04:06\nCamera · Telephoto\nISO 320\nLocality',1,true))
+        assert(title(dialog,'ratings').kind=='static_text' and title(dialog,'details').kind=='static_text')
         title(dialog,'Previous').action()
         visiblePhoto(dialog,9)
+        assert(props.ratings=='Lightroom: Unrated   ·   AI: Unassessed')
+        assert(not props.details:find('Lift the shadows slightly.',1,true))
         title(dialog,'Next').action()
         visiblePhoto(dialog,10)
+        assert(props.details:find('Lift the shadows slightly.',1,true))
         title(dialog,'Next').action()
         assert(stopped=='continue')
     else
-        local view=visiblePhoto(dialog,11)
-        title(view,'Lightroom: Unrated   ·   AI: Unassessed')
-        title(view,'No assessment rationale available.')
+        local props=visiblePhoto(dialog,11)
+        assert(props.ratings=='Lightroom: Unrated   ·   AI: Unassessed')
+        assert(props.details:find('No assessment rationale available.',1,true))
         title(dialog,'Next').action()
         visiblePhoto(dialog,12)
         assert(not dialog.bind_to_object.following)

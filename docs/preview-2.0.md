@@ -22,6 +22,8 @@ Native Lightroom confirmation of the intent controls and collection migration is
 
 ## Inspect a photograph and open portfolio candidates
 
+Preview 23 also fixes a Preview 22 display issue where Previous and Next could update the title while leaving the previous image and details in place.
+
 - In Lightroom Grid, select one photo or a group. Open **Library → Plug-in Extras → Shoot dashboard**, then choose **Inspect photos**. The inspector starts on the active Lightroom photo if it is a still. Use **Previous** and **Next** to work through the selected stills.
 - The large preview sits alongside Lightroom and AI ratings, the AI score and its five criteria, the assessment rationale, editing guidance and photo metadata. The details pane scrolls when needed. Photos without an assessment can still be inspected.
 - Open **Portfolio dashboard**, choose an existing project and click **Open … candidates**. The list contains that project's picked green photos with four or five stars from either Lightroom or the AI. The same control works on the overall and year views. The inspector uses the chosen list without changing the Grid selection.
