@@ -56,7 +56,7 @@ assert(not model.shoot(full,function() return false end))
 same(model.shoot({otherShoot}).missingGPS,otherShoot)
 
 local current,command,commandPhotos,stopped,modal,grid,notice
-local rejectGrid
+local rejectGrid,dropMapSelection,map
 local catalog={
     getTargetPhoto=function() return current[1] end,
     getTargetPhotos=function() return #current>0 and current or full end,
@@ -71,7 +71,13 @@ local function noop() end
 sdk.LrApplication={activeCatalog=function() return catalog end}
 sdk.LrApplicationView={
     getCurrentModuleName=function() return 'library' end,
-    showView=function(view) assert(view=='grid');grid=true end}
+    showView=function(view) assert(view=='grid');grid=true end,
+    switchToModule=function(module)
+        assert(module=='map' and grid and not modal)
+        same(current,missing)
+        map=true
+        if dropMapSelection then current={} end
+    end}
 sdk.LrTasks={startAsyncTask=function(fn) fn() end,pcall=pcall,yield=noop}
 sdk.LrFunctionContext={callWithContext=function(_,fn) fn({}) end}
 sdk.LrProgressScope=function()
@@ -125,7 +131,7 @@ function dofile(path)
 end
 local function open(selection,title,button,afterOpen)
     current=selection
-    command,commandPhotos,stopped,grid,notice=nil,nil,nil,nil,nil
+    command,commandPhotos,stopped,grid,notice,map=nil,nil,nil,nil,nil,nil
     sdk.LrDialogs.presentModalDialog=function(dialog)
         assert(dialog.title=='Shoot dashboard' and #selection>0)
         modal=dialog.contents
@@ -173,14 +179,18 @@ open(full,'10 photos selected · 1 video','Videos (classification skips these)')
 assert(grid and not command)
 same(current,video)
 open({yellow,missing},'2 photos selected','Show 1 without GPS')
-assert(grid and not command)
+assert(grid and map and not command and not notice)
 same(current,missing)
+dropMapSelection=true
+open({yellow,missing},'2 photos selected','Show 1 without GPS')
+assert(grid and map and notice=='Lightroom changed the selection in Map')
+dropMapSelection=false
 open({aiHigher,manualHigher},'2 photos selected','AI rated higher')
-assert(grid and not command)
+assert(grid and not map and not command)
 same(current,aiHigher)
 rejectGrid=true
 open({yellow,missing},'2 photos selected','Show 1 without GPS')
-assert(grid and notice=='Lightroom could not select the whole group' and not command)
+assert(grid and not map and notice=='Lightroom could not select the whole group' and not command)
 rejectGrid=false
 open({yellow},'1 photo selected','Export 1 for classification')
 assert(command=='export')

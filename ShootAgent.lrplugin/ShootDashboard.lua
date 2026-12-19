@@ -9,7 +9,7 @@ local function photoCount(n)
     return n..(n==1 and ' photo' or ' photos')
 end
 
-local function showInGrid(catalog,photos)
+local function showPhotos(catalog,photos,openMap)
     local view=import 'LrApplicationView'
     if view.getCurrentModuleName()~='library' then view.switchToModule('library') end
     view.showView('grid')
@@ -21,14 +21,26 @@ local function showInGrid(catalog,photos)
     end
     catalog:setSelectedPhotos(photos[1],others)
     Tasks.yield()
-    local current=catalog:getTargetPhoto() and catalog:getTargetPhotos() or {}
-    local exact=#current==#photos
-    for _,photo in ipairs(current) do
-        if not ids[photo.localIdentifier] then exact=false end
+    local function selectionMatches()
+        local current=catalog:getTargetPhoto() and catalog:getTargetPhotos() or {}
+        if #current~=#photos then return false end
+        for _,photo in ipairs(current) do
+            if not ids[photo.localIdentifier] then return false end
+        end
+        return true
     end
-    if not exact then
+    if not selectionMatches() then
         Dialogs.message('Lightroom could not select the whole group',
             'Check the current Grid filters and any collapsed stacks, then select the shoot and reopen the dashboard.','warning')
+        return
+    end
+    if openMap then
+        view.switchToModule('map')
+        Tasks.yield()
+        if not selectionMatches() then
+            Dialogs.message('Lightroom changed the selection in Map',
+                'Check which photos are selected before assigning a location.','warning')
+        end
     end
 end
 
@@ -72,7 +84,7 @@ local function run(ctx)
     if yellow>0 then
         nextStep='Next up: Classify '..photoCount(yellow)
         if missing>0 then
-            nextText=photoCount(missing)..' without GPS in the yellow picks. Select them below and add a location in Lightroom Map while it is fresh. Export is still available.'
+            nextText=photoCount(missing)..' without GPS in the yellow picks. Open them in Map while the location is fresh. Export is still available.'
         else
             nextText='All selected yellow picks have GPS. Export them for classification.'
         end
@@ -152,7 +164,7 @@ local function run(ctx)
     elseif choice=='review' and #shoot.review>0 then
         assert(loadfile(modulePath('VisualReview')))(shoot.review)
     elseif shoot[choice] and type(shoot[choice])=='table' and #shoot[choice]>0 then
-        showInGrid(catalog,shoot[choice])
+        showPhotos(catalog,shoot[choice],choice=='missingGPS')
     end
 end
 
