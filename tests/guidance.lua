@@ -140,6 +140,14 @@ assert(model.stage(p)=='Editing advice' and model.stage(p,'formatted')=='Other l
 assert(run().assessment.editingGuidance==nil)
 put('manifest.csv',manifest..'26'..tail)
 assert(not pcall(run))
+local stable=dofile(_PLUGIN.path..'/Info.lua').VERSION
+local stableVersion=string.format('%d.%d.%d.%d',stable.major,stable.minor,stable.revision,stable.build)
+assert(stableVersion=='2.0.0.0')
+put('manifest.csv',manifest..stable.build..tail)
+assert(not pcall(run),'Stable export must reject an obsolete grey-label stage')
+batch(true,'Crop the marquee.')
+put('manifest.csv',manifest..stable.build..tail)
+assert(run().assessment.editingGuidance=='Crop the marquee.')
 p.getRawMetadata=originalRaw
 p.getFormattedMetadata=originalFormatted
 
