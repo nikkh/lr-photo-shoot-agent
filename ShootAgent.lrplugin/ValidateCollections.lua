@@ -7,6 +7,7 @@ local q=mod('QualityIndex')
 local same=mod('IntentCollectionRules').same
 local sameRules=mod('ManagedSmartCollectionRules').same
 local expected=mod('ValidationRules')
+local layout=mod('CollectionLayout')
 local base='Photo Shoot Agent / 06 - Catalogue Health / '
 local checks={
  {'Missing Subject','Subject'},
@@ -34,7 +35,7 @@ local function run(ctx)
     for _,d in ipairs(checks) do tracked[base..d[1]]=true end
     local function walk(parent,path)
         for _,c in ipairs(parent:getChildCollections()) do
-            local key=path..c:getName()
+            local key=layout.referencePath(path,c:getName())
             if expected[key] or c:isSmartCollection() then
                 if found[key] then status[key]='Duplicate path'; member[key]=nil
                 else

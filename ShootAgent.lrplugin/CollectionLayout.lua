@@ -22,6 +22,43 @@ function M.destination(catalog,legacy)
     if root then return root,M.groups[legacy] end
     return nil,legacy
 end
+M.detailGroups={
+    {group='Review',name='Issue types',views={'Identification Required','Metadata Conflicts','Proposed Keywords'}},
+    {group='AI Ratings',name='Individual star ratings',views={'1 star','2 stars','3 stars','4 stars','5 stars'}},
+}
+function M.managedView(parent,group,name)
+    local view=M.find(parent,name,false)
+    local conflict=M.find(parent,name,true)~=nil
+    for _,detail in ipairs(M.detailGroups) do
+        if detail.group==group then
+            for _,viewName in ipairs(detail.views) do
+                if viewName==name then
+                    local nested=M.find(parent,detail.name,true)
+                    if nested then
+                        local nestedView=M.find(nested,name,false)
+                        conflict=conflict or M.find(nested,name,true)~=nil or (view~=nil and nestedView~=nil)
+                        if not view then view,parent=nestedView,nested end
+                    end
+                    return view,parent,conflict
+                end
+            end
+        end
+    end
+    return view,parent,conflict
+end
+
+function M.referencePath(parentPath,name)
+    for _,detail in ipairs(M.detailGroups) do
+        local parent='Photo Shoot Agent / '..M.groups[detail.group]..' / '
+        if parentPath==parent..detail.name..' / ' then
+            for _,viewName in ipairs(detail.views) do
+                if viewName==name then return parent..name end
+            end
+        end
+    end
+    return parentPath..name
+end
+
 function M.gate(catalog,label,fn)
     local ran=false
     local result=catalog:withWriteAccessDo(label,function() fn(); ran=true end)

@@ -2,15 +2,9 @@ local managed=dofile(import('LrPathUtils').child(_PLUGIN.path,'ManagedSmartColle
 local prefix='sdktext:com.nikkh.lr-photo-shoot-agent.'
 local function rule(criteria,operation,value) return {criteria=criteria,operation=operation,value=value} end
 local function desc(...) local t={...}; t.combine='intersect'; return t end
-local open=rule(prefix..'reviewStatus','all','Review required')
 local defs={
     Workflow=managed.workflow,
-    Review={
-        {'Outstanding Issues',desc(open)},
-        {'Proposed Keywords',desc(open,rule(prefix..'proposedKeywords','notEmpty',''))},
-        {'Metadata Conflicts',desc(open,rule(prefix..'reviewCategories','all','Metadata conflict'))},
-        {'Identification Required',desc(open,{combine='union',rule(prefix..'reviewCategories','all','Species'),rule(prefix..'reviewCategories','all','Subject identification')})},
-    },
+    Review=managed.review,
     Health={
         {'Missing Genre',desc(rule('keywords','noneOf','GENRE'))},
         {'Awaiting AI Enrichment',desc({combine='union',rule(prefix..'aiEnrichmentVersion','empty',''),rule(prefix..'aiEnrichmentVersion','noneOf','enrichment-1')},rule('fileFormat','!=','VIDEO'),rule('pick','!=',-1))},

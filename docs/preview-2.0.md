@@ -1,4 +1,4 @@
-# Shoot Agent 2.0 Preview 23
+# Shoot Agent 2.0 Preview 24
 
 ## Set photographic intent
 
@@ -11,6 +11,17 @@ Select still photos in Grid, open **Shoot dashboard** and choose **Set photograp
 - **Use AI intent** clears your manual override. The current AI intent applies if available. A manual choice takes precedence during reclassification.
 
 The **Photographic Library** intent collections use the effective intent. If those views are missing, open **Administration → Manage Collections → Create or repair Photographic Library**.
+
+## Simplify the Collections panel
+
+Open **Administration → Manage Collections → Preview a simpler Collections panel**. Read the proposed tree and choose **Move listed collections** if it suits you.
+
+- **Review** keeps **Outstanding Issues** at the top level. The three standard filters for identification, metadata conflicts and proposed keywords move into **Issue types**.
+- **AI Ratings** keeps **Four stars and above** and any other existing summaries at the top level. The five individual rating bands move into **Individual star ratings**.
+
+Collapse those two sets to shorten the everyday list. Recognised smart collections move with their original identity, rules and membership. Custom rules or name conflicts appear in the preview for manual review. Workflow, batch history, projects and catalogue health stay where they are. Run the preview again to confirm the resulting tree.
+
+Native Lightroom confirmation is pending. Automated tests cover cancellation, stale plans, moving standard views, retaining custom rules, auditing the nested paths and running the tidy-up again.
 
 ## Tidy smart collections
 

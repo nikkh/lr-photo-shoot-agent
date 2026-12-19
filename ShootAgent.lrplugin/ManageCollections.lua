@@ -5,6 +5,7 @@ local Views=import 'LrView'
 local Context=import 'LrFunctionContext'
 local Binding=import 'LrBinding'
 local commands={
+ {title='Preview a simpler Collections panel',value='CompactSmartCollections.lua'},
  {title='Tidy Workflow and AI Ratings',value='TidySmartCollections.lua'},
  {title='Create or repair Photographic Library',value='IntentCollections.lua'},
  {title='Validate Smart Collections (read-only)',value='ValidateCollections.lua'},
