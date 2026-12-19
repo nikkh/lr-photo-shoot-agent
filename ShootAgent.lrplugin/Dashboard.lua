@@ -20,32 +20,52 @@ local function run(ctx)
     local candidates={[1]={}}
     local options={{title='All picked, green stills',value=1}}
     local groups={}
-    local function record(id,photo)
-        local manual,ai=model.add(data[id],photo)
+    local function record(id,photo,manual,ai)
+        model.addRatings(data[id],manual,ai)
         if model.portfolioCandidate(manual,ai) then
             candidates[id][#candidates[id]+1]=photo
         end
     end
-    local function group(name,p)
+    local function group(name,p,manual,ai)
         if not groups[name] then
             local id=#data+1
             groups[name]=id;data[id]=model.stats()
             candidates[id]={}
             options[#options+1]={title=name,value=id}
         end
-        record(groups[name],p)
+        record(groups[name],p,manual,ai)
     end
     local eligible=mod('QualityEligibility')
-    for i,p in ipairs(photos) do
-        if i%50==1 then
-            progress:setPortionComplete(i-1,#photos);T.yield()
-            if progress:isCanceled() then return end
+    local projectCache={}
+    local pageSize=500
+    for start=1,#photos,pageSize do
+        progress:setPortionComplete(start-1,#photos)
+        T.yield()
+        if progress:isCanceled() then return end
+        local page={}
+        for i=start,math.min(#photos,start+pageSize-1) do page[#page+1]=photos[i] end
+        local flags=cat:batchGetRawMetadata(page,{'isVideo','pickStatus','colorNameForLabel'})
+        local ready={}
+        for _,photo in ipairs(page) do
+            local flag=flags[photo]
+            if flag and eligible.readyMetadata(flag.isVideo,flag.pickStatus,flag.colorNameForLabel) then
+                ready[#ready+1]=photo
+            end
         end
-        if eligible.ready(p) then
-            record(1,p)
-            for name in pairs(model.projects(p)) do group('Project  /  '..name,p) end
-            local year=(p:getRawMetadata('dateTimeOriginalISO8601') or ''):match('^%d%d%d%d')
-            if year then group('Year  /  '..year,p) end
+        if #ready>0 then
+            local raw=cat:batchGetRawMetadata(ready,{'keywords','rating','dateTimeOriginalISO8601'})
+            local assessed=cat:batchGetPropertyForPlugin(ready,_PLUGIN,{'aiRating'})
+            for _,photo in ipairs(ready) do
+                local meta=raw[photo] or {}
+                local manual=tonumber(meta.rating) or 0
+                local ai=tonumber((assessed[photo] or {}).aiRating) or 0
+                record(1,photo,manual,ai)
+                for name in pairs(model.projectNames(meta.keywords,projectCache)) do
+                    group('Project  /  '..name,photo,manual,ai)
+                end
+                local year=(meta.dateTimeOriginalISO8601 or ''):match('^%d%d%d%d')
+                if year then group('Year  /  '..year,photo,manual,ai) end
+            end
         end
     end
     progress:done()

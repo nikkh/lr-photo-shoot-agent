@@ -1,11 +1,9 @@
 -- GeoNames tab-separated country extracts or allCountries.txt.
 -- Nearest populated place is a candidate, NOT an administrative boundary test.
 local M={}
-local function split(line)
-    local t={}
-    for field in (line..'\t'):gmatch('(.-)\t') do t[#t+1]=field end
-    return t
-end
+-- Only the first twelve GeoNames columns are needed for a candidate.
+local candidateFields='^([^\t]*)\t([^\t]*)\t[^\t]*\t[^\t]*\t([^\t]*)\t([^\t]*)\tP\t([^\t]*)\t([^\t]*)\t[^\t]*\t([^\t]*)\t([^\t]*)'
+local latitudeRadius=25/6371*180/math.pi
 local function distance(a,b,c,d)
     local rad=math.pi/180
     local x=math.sin((c-a)*rad/2)^2+math.cos(a*rad)*math.cos(c*rad)*math.sin((d-b)*rad/2)^2
@@ -23,7 +21,7 @@ function M.lookup(path,points,yieldFn,cache)
     for key,p in pairs(unique) do
         if cache and cache[key] then p.best=cache[key].best; p.cached=true end
         if not p.cached then
-        local key=math.floor(p.latitude)
+        local key=math.floor(p.latitude*4)
         buckets[key]=buckets[key] or {}
         buckets[key][#buckets[key]+1]=p
         end
@@ -32,15 +30,21 @@ function M.lookup(path,points,yieldFn,cache)
     local f=assert(io.open(path,'rb'),'Cannot open GeoNames data')
     local count=0
     for line in f:lines() do
-        local r=split(line)
-        local lat,lon=tonumber(r[5]),tonumber(r[6])
-        if r[7]=='P' and lat and lon and math.abs(lat)<=90 and math.abs(lon)<=180 and r[8]~='PPLX' and r[8]~='PPLQ' then
-            local bucket=math.floor(lat)
+        local id,name,latitude,longitude,feature,country,admin1,admin2=line:match(candidateFields)
+        local lat,lon=tonumber(latitude),tonumber(longitude)
+        if lat and lon and math.abs(lat)<=90 and math.abs(lon)<=180 and feature~='PPLX' and feature~='PPLQ' then
+            local bucket=math.floor(lat*4)
             for b=bucket-1,bucket+1 do
-                for _,p in ipairs(buckets[b] or {}) do
-                    local km=distance(p.latitude,p.longitude,lat,lon)
-                    if km<=25 and (not p.best or km<p.best.km) then
-                        p.best={id=r[1],name=r[2],country=r[9],admin1=r[11],admin2=r[12],latitude=lat,longitude=lon,km=km,feature=r[8]}
+                local targets=buckets[b]
+                if targets then
+                    for _,p in ipairs(targets) do
+                        if math.abs(p.latitude-lat)<=latitudeRadius+1e-10 then
+                            local km=distance(p.latitude,p.longitude,lat,lon)
+                            if km<=25 and (not p.best or km<p.best.km) then
+                                p.best={id=id,name=name,country=country,admin1=admin1,admin2=admin2,
+                                    latitude=lat,longitude=lon,km=km,feature=feature}
+                            end
+                        end
                     end
                 end
             end

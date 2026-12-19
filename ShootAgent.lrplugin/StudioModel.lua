@@ -61,32 +61,50 @@ function M.group(photos,issues,question)
     end)
     return groups
 end
-function M.projects(p)
-    local names={}
-    for _,k in ipairs(p:getRawMetadata('keywords') or {}) do
-        local cur=k
-        while cur and cur:getParent() do
-            local parent=cur:getParent()
-            if parent:getName()=='~Project' and parent:getParent() and parent:getParent():getName()=='~PHOTOGRAPHY' then
-                names[cur:getName()]=true;break
-            end
-            cur=parent
+local function findProject(keyword)
+    local cur=keyword
+    while cur do
+        local parent=cur:getParent()
+        if not parent then break end
+        if parent:getName()=='~Project' then
+            local root=parent:getParent()
+            if root and root:getName()=='~PHOTOGRAPHY' then return cur:getName() end
         end
+        cur=parent
+    end
+    return false
+end
+function M.projectNames(keywords,cache)
+    local names={}
+    for _,keyword in ipairs(keywords or {}) do
+        local key=keyword.localIdentifier or keyword
+        local name=cache and cache[key]
+        if name==nil then
+            name=findProject(keyword)
+            if cache then cache[key]=name end
+        end
+        if name then names[name]=true end
     end
     return names
+end
+function M.projects(p)
+    return M.projectNames(p:getRawMetadata('keywords'))
 end
 function M.stats()
     return {n=0,classified=0,manual=0,strong=0,ai=0,aiStrong=0,review=0,edit=0,critique=0,other=0}
 end
-function M.add(s,p)
+function M.addRatings(s,rating,ai)
     s.n=s.n+1
-    if (p:getPropertyForPlugin(_PLUGIN,'classifiedBatch') or '')~='' then s.classified=s.classified+1 end
-    local rating=tonumber(p:getRawMetadata('rating')) or 0
-    local ai=tonumber(p:getPropertyForPlugin(_PLUGIN,'aiRating')) or 0
     if rating>0 then s.manual=s.manual+1 end
     if rating>=4 then s.strong=s.strong+1 end
     if ai>0 then s.ai=s.ai+1 end
     if ai>=4 then s.aiStrong=s.aiStrong+1 end
+end
+function M.add(s,p)
+    if (p:getPropertyForPlugin(_PLUGIN,'classifiedBatch') or '')~='' then s.classified=s.classified+1 end
+    local rating=tonumber(p:getRawMetadata('rating')) or 0
+    local ai=tonumber(p:getPropertyForPlugin(_PLUGIN,'aiRating')) or 0
+    M.addRatings(s,rating,ai)
     if p:getPropertyForPlugin(_PLUGIN,'reviewStatus')=='Review required' then s.review=s.review+1 end
     local stage=M.stage(p)
     local k=stage=='Editing advice' and 'edit' or stage=='Constructive critique' and 'critique' or 'other'

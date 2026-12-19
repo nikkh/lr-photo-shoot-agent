@@ -1,8 +1,17 @@
-# Shoot Agent 2.0 Preview 26
+# Shoot Agent 2.0 Preview 27
+
+## Preview 27 release checks
+
+- Open **Portfolio dashboard** and compare its loading time, overall totals, project and year scopes, and candidate lists. Loading reads Lightroom and AI ratings in batches and reuses them across scopes.
+- Export yellow picks with GPS from a new location. The offline GeoNames scan still returns the nearest eligible place within 25 km as a candidate. Repeated coordinates can use the existing cache.
+- In **Administration → Manage Collections**, open **Remove redundant workflow collection…**. The preview offers to remove the standard **07 - Classified - Review Required** smart collection when the standard **Review → Outstanding Issues** view is present. The review view covers every photo that the old workflow view showed. Lightroom applies the removal only after confirmation.
+- Administration drops duplicate entries for review and photographic intent, test collections and completed one-off migration commands. Use **Review decisions** or **Shoot dashboard** for the everyday operations.
+
+These changes have automated and simulated coverage. Confirm timing, collection removal and a complete new shoot on macOS before tagging the stable release.
 
 ## Set photographic intent
 
-Select still photos in Grid, open **Shoot dashboard** and choose **Set photographic intent…** to apply a choice to that selection. In **Inspect photos**, the same button applies to the displayed photo and returns you to it. The existing Administration command also works.
+Select still photos in Grid, open **Shoot dashboard** and choose **Set photographic intent…** to apply a choice to that selection. In **Inspect photos**, the same button applies to the displayed photo and returns you to it.
 
 - **Photographic work** is an image made for its own photographic qualities or for a body of work.
 - **Personal snapshot** records a personal occasion or subject for your own use.
@@ -104,6 +113,6 @@ Each new classification includes one short suggestion for eligible photos. Unlab
 
 For new batches, follow the manifest’s AssessmentResultHeader and EditingGuidancePolicy. Append EditingGuidance to result-assessments.csv using GuidanceStage from metadata.csv. No separate feedback file is needed.
 
-Photos with a single matching question can be reviewed together. Use Review individually for corrections or multiple questions. Marks last for the current session only. Administration retains the earlier review controls.
+Photos with a single matching question can be reviewed together. Use Review individually for corrections or multiple questions. Marks last for the current session only.
 
 The Portfolio dashboard and photo inspector are read-only. Portfolio sequencing, curation states, crop overlays, saved critique history and an integrated AI service are outside this preview. No private correction plan ships in this build. Native layout and rendering require live testing in Lightroom Classic.

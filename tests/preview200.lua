@@ -38,6 +38,22 @@ local project=keyword('Series',keyword('~Project',keyword('~PHOTOGRAPHY')))
 samples[3].raw.keywords={project,keyword('Chapter',project),keyword('Other',keyword('~WHAT'))}
 assert(model.projects(samples[3]).Series and not model.projects(samples[3]).Other)
 local cat={getTargetPhoto=function()return photos[1]end,getTargetPhotos=function()return photos end,getAllPhotos=function()return photos end}
+local function readBatch(photos,fields,read)
+    local report={}
+    for _,p in ipairs(photos) do
+        local row={}
+        for _,key in ipairs(fields) do row[key]=read(p,key) end
+        report[p]=row
+    end
+    return report
+end
+function cat:batchGetRawMetadata(photos,fields)
+    return readBatch(photos,fields,function(p,key) return p:getRawMetadata(key) end)
+end
+function cat:batchGetPropertyForPlugin(photos,plugin,fields)
+    return readBatch(photos,fields,function(p,key) return p:getPropertyForPlugin(plugin,key) end)
+end
+
 sdk.LrApplication={activeCatalog=function()return cat end}
 sdk.LrTasks={startAsyncTask=function(fn)fn()end,pcall=pcall,yield=function()end}
 sdk.LrPathUtils={child=function(a,b)return a..'/'..b end}

@@ -150,9 +150,37 @@ notReady.raw.keywords={river}
 notReady.raw.colorNameForLabel='yellow'
 coastOnly.raw.keywords={coast}
 townOnly.raw.keywords={town}
-local catalogue={both,manual,below,notReady,coastOnly,townOnly}
+local rejected=photo(28,5,'5')
+rejected.raw.pickStatus=-1
+local clip=photo(29,5,'5')
+clip.raw.isVideo=true
+local catalogue={both,manual,below,notReady,coastOnly,townOnly,rejected,clip}
+local rawCalls,assessmentCalls=0,0
+local function readBatch(photos,fields,source)
+    local result={}
+    for _,p in ipairs(photos) do
+        local row={}
+        for _,field in ipairs(fields) do row[field]=p[source][field] end
+        result[p]=row
+    end
+    return result
+end
+for _,p in ipairs(catalogue) do
+    p.getRawMetadata=function() error('Portfolio should batch raw metadata') end
+    p.getPropertyForPlugin=function() error('Portfolio should batch AI ratings') end
+end
 sdk.LrApplication={activeCatalog=function() return {
     getAllPhotos=function() return catalogue end,
+    batchGetRawMetadata=function(_,photos,fields)
+        rawCalls=rawCalls+1
+        assert(#photos==(rawCalls==1 and 8 or 5))
+        return readBatch(photos,fields,'raw')
+    end,
+    batchGetPropertyForPlugin=function(_,photos,plugin,fields)
+        assessmentCalls=assessmentCalls+1
+        assert(#photos==5 and plugin==_PLUGIN and #fields==1 and fields[1]=='aiRating')
+        return readBatch(photos,fields,'props')
+    end,
     setSelectedPhotos=function() error('Portfolio inspector changed Lightroom selection') end,
 } end}
 local opened
@@ -182,6 +210,7 @@ sdk.LrDialogs.presentModalDialog=function(args)
 end
 realDo(_PLUGIN.path..'/PortfolioDashboard.lua')
 dofile=realDo
+assert(rawCalls==2 and assessmentCalls==1)
 assert(opened.title=='Portfolio candidates · Project  /  River')
 assert(#opened.photos==2 and opened.photos[1]==both and opened.photos[2]==manual)
 print('Photo assessment navigation, unrated photos and project candidate filters passed')

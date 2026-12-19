@@ -38,7 +38,7 @@ sdk.LrUUID={generateUUID=function() return 'mock133' end}
 sdk.LrShell={revealInShell=function(p) report=p end}
 dofile(_PLUGIN.path..'/ValidateCollections.lua')
 assert(report,msg)
-assert(msg:find('34 reference rules',1,true),msg)
+assert(msg:find('33 reference rules',1,true),msg)
 local rows={}
 for s in io.lines(report) do if s:match('^"Photo"') or s:match('^"Video"') then rows[#rows+1]=s end end
 os.remove(report)

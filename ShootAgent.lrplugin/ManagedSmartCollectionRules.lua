@@ -20,8 +20,9 @@ M.workflow={
     {'04 - Ready for Use',intersect(pick,green,still),{intersect(pick,green,complete),intersect(pick,green)}},
     {'05 - Rejected',intersect(rejected,notRed)},
     {'06 - To Delete',intersect(rejected,rule('labelColor','==',1))},
-    {'07 - Classified - Review Required',intersect(green,pick,still,open),{intersect(green,open)}},
 }
+
+M.redundantWorkflowReview={'07 - Classified - Review Required',intersect(green,pick,still,open),{intersect(green,open)}}
 
 M.review={
     {'Outstanding Issues',intersect(open)},
