@@ -1,0 +1,169 @@
+_PLUGIN={path='ShootAgent.lrplugin'}
+local sdk={}
+function import(name) return sdk[name] end
+sdk.LrPathUtils={child=function(a,b) return a..'/'..b end}
+local model=dofile(_PLUGIN.path..'/StudioModel.lua')
+local review=dofile(_PLUGIN.path..'/ReviewIssues.lua')
+local function photo(id,pick,label,rating,ai,gps)
+    local raw={pickStatus=pick,colorNameForLabel=label,rating=rating,gps=gps}
+    local props={aiRating=ai}
+    return {localIdentifier=id,raw=raw,props=props,
+        getRawMetadata=function(_,key) return raw[key] end,
+        getPropertyForPlugin=function(_,_,key) return props[key] end,
+        setPropertyForPlugin=function(_,_,key,value) props[key]=value end}
+end
+local cull=photo(1,0,'none')
+local develop=photo(2,1,'none')
+local yellow=photo(3,1,'yellow',nil,nil,{latitude=0,longitude=0})
+local missing=photo(4,1,'yellow',nil,nil,{latitude=52})
+local aiHigher=photo(5,1,'green',2,'4')
+local manualHigher=photo(6,1,'green',5,'3')
+local unrated=photo(7,1,'green',0,'5')
+local rejected=photo(8,-1,'yellow',5,'5')
+local red=photo(9,1,'red')
+local custom=photo(10,1,'gray')
+custom.raw.label='Internal'
+local video=photo(11,1,'yellow')
+video.raw.isVideo=true
+local otherShoot=photo(12,1,'yellow')
+local function issue(status)
+    return {key='species-check',category='Identification',reason='Confirm species',proposed='Bird',status=status}
+end
+review.write(aiHigher,{issue('Open')})
+review.write(rejected,{issue('Open')})
+review.write(manualHigher,{issue('Confirmed')})
+local full={cull,develop,yellow,missing,aiHigher,manualHigher,unrated,rejected,red,custom,video}
+local function same(photos,...)
+    local expected={...}
+    assert(#photos==#expected,'Unexpected group size')
+    for i,p in ipairs(photos) do assert(p==expected[i],'Unexpected photo in group') end
+end
+local s=model.shoot(full)
+same(s.cull,cull)
+same(s.develop,develop)
+same(s.yellow,yellow,missing)
+same(s.missingGPS,missing)
+same(s.ready,aiHigher,manualHigher,unrated)
+same(s.review,aiHigher)
+same(s.aiHigher,aiHigher)
+same(s.manualHigher,manualHigher)
+same(s.candidates,aiHigher,manualHigher,unrated)
+same(s.rejected,rejected,red)
+same(s.videos,video)
+same(s.other,custom)
+assert(s.paired==2 and s.manual[2]==1 and s.manual[5]==1 and s.ai[4]==1 and s.ai[3]==1 and s.ai[5]==0)
+assert(not model.shoot(full,function() return false end))
+same(model.shoot({otherShoot}).missingGPS,otherShoot)
+
+local current,command,commandPhotos,stopped,modal,grid,notice
+local rejectGrid
+local catalog={
+    getTargetPhoto=function() return current[1] end,
+    getTargetPhotos=function() return #current>0 and current or full end,
+    getAllPhotos=function() error('Dashboard must not query the entire catalogue') end,
+    setSelectedPhotos=function(_,active,others)
+        assert(not modal,'Grid selection changed while modal was open')
+        if rejectGrid then current={otherShoot};return end
+        current={active}
+        for _,photo in ipairs(others) do current[#current+1]=photo end
+    end}
+local function noop() end
+sdk.LrApplication={activeCatalog=function() return catalog end}
+sdk.LrApplicationView={
+    getCurrentModuleName=function() return 'library' end,
+    showView=function(view) assert(view=='grid');grid=true end}
+sdk.LrTasks={startAsyncTask=function(fn) fn() end,pcall=pcall,yield=noop}
+sdk.LrFunctionContext={callWithContext=function(_,fn) fn({}) end}
+sdk.LrProgressScope=function()
+    return {setCancelable=noop,setPortionComplete=noop,done=noop,isCanceled=function() return false end}
+end
+sdk.LrView={osFactory=function()
+    return setmetatable({},{__index=function(_,kind)
+        return function(_,item) item.kind=kind;return item end
+    end})
+end}
+local function locate(node,match)
+    if match(node) then return node end
+    for _,child in ipairs(node) do
+        local found=locate(child,match)
+        if found then return found end
+    end
+end
+sdk.LrDialogs={
+    message=function(title,details,kind)
+        assert(kind~='critical',details)
+        notice=title
+    end,
+    stopModalWithResult=function(node,key)
+        assert(node==modal and not stopped)
+        stopped=key
+    end}
+local realLoad,realDo=loadfile,dofile
+function loadfile(path)
+    local action=path:match('/ExportBatch%.lua$') and 'export' or path:match('/VisualReview%.lua$') and 'review'
+    if action then return function(photos)
+        assert(not modal)
+        command,commandPhotos=action,photos
+    end end
+    return realLoad(path)
+end
+function dofile(path)
+    if path:match('/ResultImport%.lua$') then
+        return {run=function(apply,photos)
+            assert(apply and not modal)
+            command,commandPhotos='import',photos
+        end}
+    end
+    return realDo(path)
+end
+local function open(selection,title,button,afterOpen)
+    current=selection
+    command,commandPhotos,stopped,grid,notice=nil,nil,nil,nil,nil
+    sdk.LrDialogs.presentModalDialog=function(dialog)
+        assert(dialog.title=='Shoot dashboard' and #selection>0)
+        modal=dialog.contents
+        assert(locate(modal,function(item) return item.title==title end))
+        if afterOpen then afterOpen() end
+        if button then
+            local control
+            if button=='Follow-up decisions' or button=='AI rated higher' then
+                local row=locate(modal,function(item) return item.kind=='row' and item[1].title==button end)
+                control=row[2]
+            else
+                control=locate(modal,function(item) return item.title==button and item.kind=='push_button' end)
+            end
+            assert(control and control.enabled)
+            control.action()
+        end
+        modal=nil
+        return stopped or 'cancel'
+    end
+    realDo(_PLUGIN.path..'/ShootDashboard.lua')
+end
+open({},nil,nil)
+assert(not command and notice=='Shoot dashboard')
+open(full,'10 photos selected · 1 video','Export 2 for classification',function() current={otherShoot} end)
+assert(command=='export')
+same(commandPhotos,yellow,missing)
+same(current,otherShoot)
+open(full,'10 photos selected · 1 video','Import results',function() current={otherShoot} end)
+assert(command=='import')
+same(commandPhotos,cull,develop,yellow,missing,aiHigher,manualHigher,unrated,rejected,red,custom,video)
+open(full,'10 photos selected · 1 video','Follow-up decisions',function() current={otherShoot} end)
+assert(command=='review')
+same(commandPhotos,aiHigher)
+open({yellow,missing},'2 photos selected','Show 1 without GPS')
+assert(grid and not command)
+same(current,missing)
+open({aiHigher,manualHigher},'2 photos selected','AI rated higher')
+assert(grid and not command)
+same(current,aiHigher)
+rejectGrid=true
+open({yellow,missing},'2 photos selected','Show 1 without GPS')
+assert(grid and notice=='Lightroom could not select the whole group' and not command)
+rejectGrid=false
+open({yellow},'1 photo selected','Export 1 for classification')
+assert(command=='export')
+same(commandPhotos,yellow)
+loadfile,dofile=realLoad,realDo
+print('Shoot dashboard workflow, scope, GPS, ratings and action routing passed')

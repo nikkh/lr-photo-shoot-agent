@@ -76,7 +76,7 @@ local function signature(t)
     for k in pairs(t) do a[#a+1]=k end
     table.sort(a); return table.concat(a,'\n')
 end
-local function validate(dir,catalog,resultDir,createdDefinitions,report)
+local function validate(dir,catalog,resultDir,createdDefinitions,report,allowedPhotos)
     report=report or function() end
     report('Reading batch and result CSV files',0)
     resultDir=resultDir or dir
@@ -336,6 +336,8 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
     for id,r in pairs(results) do
         checked=checked+1
         report('Validating photograph '..checked..' of '..total,0.5+0.5*(checked-1)/math.max(1,total))
+        assert(not allowedPhotos or allowedPhotos[id],
+            'This batch includes photos outside the dashboard selection. Select the full batch in Grid and reopen the dashboard, or use Process photographs to import that batch.')
         local o=assert(original[id],'Photo not in batch: '..id)
         assert(o.Status=='EXPORTED' and r.BatchID==batch and r.PhotoUUID==o.PhotoUUID,'Result identity mismatch: '..id)
         -- Schema 2 is an explicit assertion that the complete classification
@@ -537,7 +539,7 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report)
     table.sort(plan,function(a,b) return a.result.PhotoID<b.result.PhotoID end)
     return plan,batch,enrichment
 end
-function M.run(apply)
+function M.run(apply,capturedSelection)
     Tasks.startAsyncTask(function()
         local label='Photo Shoot Agent (version unavailable)'
         local ok,err=Tasks.pcall(function()
@@ -575,7 +577,12 @@ function M.run(apply)
             preflight('Opening results archive',0)
             local resultDir=archive and dofile(Paths.child(_PLUGIN.path,'ResultsArchive.lua')).stage(dir,archive,context) or dir
             local catalog=App.activeCatalog()
-            local plan,batch,enrichment=validate(dir,catalog,resultDir,nil,function(c,f) preflight(c,0.05+0.90*f) end)
+            local allowedPhotos
+            if capturedSelection then
+                allowedPhotos={}
+                for _,photo in ipairs(capturedSelection) do allowedPhotos[tostring(photo.localIdentifier)]=true end
+            end
+            local plan,batch,enrichment=validate(dir,catalog,resultDir,nil,function(c,f) preflight(c,0.05+0.90*f) end,allowedPhotos)
             preflight('Validation complete',1)
             progress:done()
             prefs.lastBatchFolder=dir
@@ -734,7 +741,7 @@ function M.run(apply)
             local ran=false
             local result=catalog:withWriteAccessDo('Apply Shoot Agent results',function()
                 recovery.verifyBefore(journal)
-                local fresh,b=validate(dir,catalog,resultDir,definitions,function(c,f) stage(c,35+20*f,false) end)
+                local fresh,b=validate(dir,catalog,resultDir,definitions,function(c,f) stage(c,35+20*f,false) end,allowedPhotos)
                 assert(b==batch and #fresh==#plan,'Batch changed')
                 -- Reject changes to the result proposals after confirmation.
                 for i,e in ipairs(fresh) do

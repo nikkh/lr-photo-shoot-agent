@@ -1,3 +1,4 @@
+local capturedSelection=...
 local T=import 'LrTasks'
 local V=import 'LrView'
 local D=import 'LrDialogs'
@@ -5,10 +6,14 @@ local function mod(n) return dofile(import('LrPathUtils').child(_PLUGIN.path,n..
 local function run(ctx)
     local cat=import('LrApplication').activeCatalog()
     local model,issues,review=mod('StudioModel'),mod('ReviewIssues'),mod('Review')
-    local selected=cat:getTargetPhoto() and cat:getTargetPhotos() or {}
+    local selected=capturedSelection or (cat:getTargetPhoto() and cat:getTargetPhotos() or {})
     local copy=mod('ReviewCopy')
     local groups=model.group(selected,issues,copy.question)
     if #groups==0 then
+        if capturedSelection then
+            D.message('No open decisions','There are no open decisions in the selected group.','info')
+            return
+        end
         if D.confirm('No open decisions in this selection','Open the outstanding review collection and select the photographs you want to compare.','Open queue','Cancel')=='ok' then review.run('queue') end
         return
     end
