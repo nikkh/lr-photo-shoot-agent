@@ -89,6 +89,8 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report,allowedP
     end
     local version=manifest.PluginVersion and manifest.PluginVersion.Value
     local legacyLabels=guided and (version=='2.0.0.13' or version=='2.0.0.14')
+    local preview=version and tonumber(version:match('^2%.0%.0%.(%d+)$'))
+    local legacyLabelReader=guided and preview and preview<25
     local studio=guided and dofile(Paths.child(_PLUGIN.path,'StudioModel.lua'))
     local batch=manifest.BatchID.Value
     local enrichment=manifest.EnrichmentVersion and manifest.EnrichmentVersion.Value or ''
@@ -380,8 +382,11 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report,allowedP
         if guided then
             local live=studio.stage(p)
             local recovered=legacyLabels and o.GuidanceStage=='Other label' and live=='Editing advice'
-            assert(live==o.GuidanceStage or recovered,'Editing stage changed since export. Export again for photo '..id)
-            if live=='Other label' or live=='Rejected' or (recovered and assessments[id].editingGuidance=='') then
+            local changedReader=legacyLabelReader and live~=o.GuidanceStage
+                and (live=='Other label' or live=='Editing advice')
+                and studio.stage(p,true)==o.GuidanceStage
+            assert(live==o.GuidanceStage or recovered or changedReader,'Editing stage changed since export. Export again for photo '..id)
+            if live=='Other label' or live=='Rejected' or ((recovered or changedReader) and assessments[id].editingGuidance=='') then
                 assessments[id].editingGuidance=nil
             end
         end

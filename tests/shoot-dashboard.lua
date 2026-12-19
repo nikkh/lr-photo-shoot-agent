@@ -9,6 +9,7 @@ local function photo(id,pick,label,rating,ai,gps)
     local props={aiRating=ai}
     return {localIdentifier=id,raw=raw,props=props,
         getRawMetadata=function(_,key) return raw[key] end,
+        getFormattedMetadata=function(_,key) if key=='label' then return raw.label end end,
         getPropertyForPlugin=function(_,_,key) return props[key] end,
         setPropertyForPlugin=function(_,_,key,value) props[key]=value end}
 end
@@ -51,6 +52,14 @@ same(s.candidates,aiHigher,manualHigher,unrated)
 same(s.rejected,rejected,red)
 same(s.videos,video)
 same(s.other,custom)
+assert(s.flags[1]==8 and s.flags[0]==1 and s.flags[-1]==1)
+assert(s.otherDetails['Picked · Label: Internal · Colour: gray']==1)
+local emptyLabel=photo(13,1,'white')
+emptyLabel.getRawMetadata=function(_,key) assert(key~='label');return emptyLabel.raw[key] end
+local otherLabels=model.shoot({emptyLabel,custom})
+same(otherLabels.develop,emptyLabel)
+same(otherLabels.other,custom)
+assert(otherLabels.flags[1]==2)
 assert(s.paired==2 and s.manual[2]==1 and s.manual[5]==1 and s.ai[4]==1 and s.ai[3]==1 and s.ai[5]==0)
 assert(not model.shoot(full,function() return false end))
 same(model.shoot({otherShoot}).missingGPS,otherShoot)
@@ -161,7 +170,7 @@ local function open(selection,title,button,afterOpen)
         if afterOpen then afterOpen() end
         if button then
             local control
-            if button=='Follow-up decisions' or button=='AI rated higher' or button=='Videos (classification skips these)' then
+            if button=='Follow-up decisions' or button=='AI rated higher' or button=='Videos (classification skips these)' or button=='Other labels or flags' then
                 local row=locate(modal,function(item) return item.kind=='row' and item.children[1].title==button end)
                 control=row.children[2]
             else
@@ -198,6 +207,14 @@ same(commandPhotos,aiHigher)
 open(full,'10 photos selected · 1 video','Videos (classification skips these)')
 assert(grid and not command)
 same(current,video)
+sdk.LrDialogs.confirm=function(title,info,verb)
+    assert(title=='Other labels or flags' and verb=='Select in Grid')
+    assert(info:find('1 photo · Picked · Label: Internal · Colour: gray',1,true))
+    return 'ok'
+end
+open({custom},'1 picked  ·  0 unflagged  ·  0 rejected','Other labels or flags')
+assert(grid and not command)
+same(current,custom)
 open({yellow,missing},'2 photos selected','Show 1 without GPS')
 assert(grid and map and not command and not notice)
 same(current,missing)
