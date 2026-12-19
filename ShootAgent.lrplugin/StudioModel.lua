@@ -1,5 +1,7 @@
 -- Selection, grouping and assessment rules shared by the preview screens.
 local M={}
+local function mod(name) return dofile(import('LrPathUtils').child(_PLUGIN.path,name..'.lua')) end
+
 function M.stage(p)
     if p:getRawMetadata('isVideo') then return 'Video' end
     local c=p:getRawMetadata('colorNameForLabel')
@@ -85,4 +87,60 @@ function M.add(s,p)
     local k=stage=='Editing advice' and 'edit' or stage=='Constructive critique' and 'critique' or 'other'
     s[k]=s[k]+1
 end
+-- Primary workflow buckets are exclusive. Review and quality lists can overlap.
+function M.shoot(photos,advance)
+    local eligible,issues=mod('QualityEligibility'),mod('ReviewIssues')
+    local s={cull={},develop={},yellow={},ready={},rejected={},other={},videos={},
+        missingGPS={},review={},aiHigher={},manualHigher={},candidates={},
+        manual={0,0,0,0,0},ai={0,0,0,0,0},paired=0}
+    local function add(bucket,photo)
+        bucket[#bucket+1]=photo
+    end
+    for index,photo in ipairs(photos) do
+        if advance and index%50==1 and not advance(index-1) then return end
+        local stage=M.stage(photo)
+        local pick=photo:getRawMetadata('pickStatus')
+        local label=photo:getRawMetadata('colorNameForLabel')
+        if stage=='Video' then
+            add(s.videos,photo)
+        elseif stage=='Rejected' then
+            add(s.rejected,photo)
+        elseif pick==0 then
+            add(s.cull,photo)
+        elseif pick==1 and stage=='Editing advice' then
+            add(s.develop,photo)
+        elseif pick==1 and label=='yellow' then
+            add(s.yellow,photo)
+            local gps=photo:getRawMetadata('gps')
+            if type(gps)~='table' or type(gps.latitude)~='number' or type(gps.longitude)~='number' then
+                add(s.missingGPS,photo)
+            end
+        elseif eligible.ready(photo) then
+            add(s.ready,photo)
+        else
+            add(s.other,photo)
+        end
+        if stage~='Video' and stage~='Rejected' and photo:getPropertyForPlugin(_PLUGIN,'reviewStatus')=='Review required' then
+            local snapshot=M.read(photo)
+            for _,issue in ipairs(issues.load(photo,snapshot)) do
+                if issue.status=='Open' then add(s.review,photo);break end
+            end
+        end
+    end
+    for index,photo in ipairs(s.ready) do
+        if advance and index%50==1 and not advance(#photos) then return end
+        local manual=tonumber(photo:getRawMetadata('rating')) or 0
+        local ai=tonumber(photo:getPropertyForPlugin(_PLUGIN,'aiRating')) or 0
+        if s.manual[manual] and s.ai[ai] then
+            s.manual[manual]=s.manual[manual]+1
+            s.ai[ai]=s.ai[ai]+1
+            s.paired=s.paired+1
+            if ai>manual then add(s.aiHigher,photo)
+            elseif manual>ai then add(s.manualHigher,photo) end
+        end
+        if manual==4 or manual==5 or ai==4 or ai==5 then add(s.candidates,photo) end
+    end
+    return s
+end
+
 return M

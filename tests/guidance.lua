@@ -49,6 +49,10 @@ local function run()return validate(dir,cat)[1] end
 batch(true,'Crop the empty space.','53.416064466585,-1.0606695317217')
 p.gps={latitude=53.416064,longitude=-1.060670}
 assert(run().photo==p and p.gps.latitude==53.416064 and p.gps.longitude==-1.060670)
+local function scoped(allowed) return validate(dir,cat,nil,nil,nil,allowed) end
+assert(#scoped({['1']=true,['2']=true})==1)
+local inScope,scopeError=pcall(scoped,{['2']=true})
+assert(not inScope and scopeError:find('outside the dashboard selection',1,true))
 local function rejectGPS(gps)
     p.gps=gps
     local ok,err=pcall(run)

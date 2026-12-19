@@ -1,4 +1,14 @@
-# Shoot Agent 2.0 Preview 18
+# Shoot Agent 2.0 Preview 19
+
+## Shoot dashboard
+
+1. In Lightroom Grid, select a whole shoot or any subset. Open **Library → Plug-in Extras → Shoot dashboard**. The dashboard uses the exact selection from when it opens.
+2. The progress counts distinguish unflagged photos, picks to develop, yellow picks ready to classify, green picks ready to use, rejected photos and other labels or flags. Videos appear separately when present. Click a count to select that group in Grid. Reopen the dashboard with a new selection to work on a different part of the shoot.
+3. **Show … without GPS** selects only yellow picks without coordinates. Add their location in Lightroom Map while you remember it. To export all the intended yellow picks afterwards, reselect the shoot and reopen the dashboard. You can also export the yellow picks as they are.
+4. **Export … for classification** sends the selected yellow picks to the existing batch exporter. **Import results** opens the existing importer and requires all photos in the chosen batch to be within the captured selection. The regular **Process photographs** importer remains available for batches from elsewhere in the catalogue.
+5. Open **Follow-up decisions** to review outstanding questions in the captured selection. Green picks still count as ready to use. Rating comparisons are limited to picked green photos with both ratings, and portfolio candidates are picked green photos with at least four stars from either rating.
+
+## Classification and review
 
 Import accepts rounding to six decimal places on either GPS coordinate. Larger changes or added or missing coordinates stop the import and show the filename and both readings. Classification leaves GPS untouched.
 
@@ -36,7 +46,7 @@ This macOS preview uses the existing catalogue metadata and plug-in identifier. 
 2. Send that ZIP for full classification. Use **Process photographs → Import classification results** to check and apply the returned results. Find **Editing guidance** in the **Photo Shoot Agent** view of the Metadata panel. Re-export after editing to get fresh recommendations based on the current preview.
 3. Select a handful of photos in Outstanding Issues and open Review decisions. Check whether the large preview, EXIF, title, keywords, ratings and question match as you click thumbnails. Previous and Next move within the group. Use the top list to switch groups. Close to end the session.
 4. For one shared issue, try Mark group and uncheck an exception. This marks the entire group across pages. Choose the marked action to exclude unchecked photos. Check the count first. Use manual resolution only when the issue is already corrected. The command can change review records. Shared keyword approval may add a keyword. Cancelling a keyword confirmation returns to the same photo.
-5. Open Shoot dashboard for the selected shoot. Portfolio dashboard summarises picked green stills by project and capture year. A photo in two projects counts once in the overall total. Rating percentages omit unassessed photos. A high rating does not confer portfolio membership.
+5. Open Shoot dashboard for the current selection. Portfolio dashboard summarises picked green stills by project and capture year. A photo in two projects counts once in the overall total. Rating percentages omit unassessed photos. A high rating does not confer portfolio membership.
 
 ## Scope
 
@@ -46,4 +56,4 @@ For new batches, follow the manifest’s AssessmentResultHeader and EditingGuida
 
 Photos with a single matching question can be reviewed together. Use Review individually for corrections or multiple questions. Marks last for the current session only. Administration retains the earlier review controls.
 
-The dashboards are read-only summaries. Portfolio sequencing, curation states, crop overlays, saved critique history and an integrated AI service are outside this preview. No private correction plan ships in this build. Native layout and rendering require live testing in Lightroom Classic.
+The Portfolio dashboard is a read-only summary. Portfolio sequencing, curation states, crop overlays, saved critique history and an integrated AI service are outside this preview. No private correction plan ships in this build. Native layout and rendering require live testing in Lightroom Classic.

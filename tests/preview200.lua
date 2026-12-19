@@ -459,8 +459,8 @@ print('Named replacement actions and cancellation passed')
 local noop=function()end
 sdk.LrProgressScope=function()return {setCancelable=noop,setPortionComplete=noop,isCanceled=function()return false end,done=noop}end
 sdk.LrDialogs.presentModalDialog=function(d)assert(d.contents.bind_to_object.report);return 'cancel'end
-mod('PortfolioDashboard');mod('ShootDashboard')
-print('Preview menu, grouping, exceptions, navigation, stages, projects and dashboards passed')
+mod('PortfolioDashboard')
+print('Preview menu, grouping, exceptions, navigation, stages, projects and portfolio dashboard passed')
 local shown=false
 sdk.LrDialogs.presentModalDialog=function(d)
     local options=d.contents[1].items

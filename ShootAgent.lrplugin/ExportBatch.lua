@@ -1,3 +1,4 @@
+local capturedSelection=...
 local Tasks=import 'LrTasks'
 local App=import 'LrApplication'
 local Dialogs=import 'LrDialogs'
@@ -27,7 +28,7 @@ Tasks.startAsyncTask(function()
         label='Photo Shoot Agent '..version
         Context.callWithContext('Classification batch',function(context)
             local catalog=App.activeCatalog()
-            local photos=catalog:getTargetPhotos()
+            local photos=capturedSelection or catalog:getTargetPhotos()
             if #photos==0 then Dialogs.message(label,'Select photographs first.','info'); return end
             local withGPS,withoutGPS,videos=0,0,0
             local missing={}
