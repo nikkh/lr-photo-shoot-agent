@@ -90,7 +90,8 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report,allowedP
     local version=manifest.PluginVersion and manifest.PluginVersion.Value
     local legacyLabels=guided and (version=='2.0.0.13' or version=='2.0.0.14')
     local preview=version and tonumber(version:match('^2%.0%.0%.(%d+)$'))
-    local legacyLabelReader=guided and preview and preview<26 and (preview<25 and 'raw' or 'formatted')
+    -- The stable 2.0.0 export uses build zero and the current label reader.
+    local legacyLabelReader=guided and preview and preview>0 and preview<26 and (preview<25 and 'raw' or 'formatted')
     local studio=guided and dofile(Paths.child(_PLUGIN.path,'StudioModel.lua'))
     local batch=manifest.BatchID.Value
     local enrichment=manifest.EnrichmentVersion and manifest.EnrichmentVersion.Value or ''

@@ -1,7 +1,9 @@
-# Lightroom Photo Shoot Agent — 1.2.0
+# Lightroom Photo Shoot Agent 2.0.0
 
-Production catalogue maintenance and colour classification. Install or reload ShootAgent.lrplugin via Lightroom Classic Plug-in Manager. Back up your catalogue and retain 1.1.2. Run **Catalogue Maintenance** once to migrate recognised managed collections and refresh subject indicators. Existing personal collections and photographic workflow are preserved.
+Photo Shoot Agent helps Lightroom Classic photographers process a shoot from culling and development through classification, review and portfolio selection. It runs in Lightroom Classic on macOS.
 
-Normal workflow: prepare, select, Export Classification Batch, submit ZIP privately, place returned results ZIP in original folder, Import Classification Results. No new export/import workflow. Future batches include searchable predominant image/background and secondary colour. Existing photographs need no retrospective colour processing.
+Use **Shoot dashboard** with a selected set of photos to see what needs developing, which edited picks lack GPS, and what is ready to classify. Export the private batch ZIP, have ChatGPT classify it, and import the results with **Process photographs**. Use **Review decisions** for proposed corrections and **Portfolio dashboard** to find candidates across projects and years.
 
-See [1.2.0 release notes](docs/release-1.2.0.md) and [production classifier contract](docs/classifier-specification-0.10.md). Lightroom Classic remains authoritative. Never publish catalogue exports or previews to this repository.
+See the [2.0.0 release notes](docs/release-2.0.0.md) for installation and upgrade steps, the [batch contract](docs/batch-contract.md) and [results contract](docs/results-contract.md) for the ZIP formats, and the [project handover](docs/2.0-handover.md) for release history.
+
+Keep catalogue exports, previews, results, location mappings and recovery journals private.
