@@ -107,7 +107,13 @@ function catalogue:createSmartCollection(name,rule,parent)
         target.children[#target.children+1]=self
         current=target
     end
-    function c:delete() error('Tidy-up deleted a collection') end
+    function c:delete()
+        assert(self.allowDelete,'Tidy-up deleted an unexpected collection')
+        for i,view in ipairs(current.children) do
+            if view==self then table.remove(current.children,i);return end
+        end
+        error('Collection already deleted')
+    end
     parent.children[#parent.children+1]=c
     return c
 end
@@ -197,3 +203,35 @@ assert(writes==after and not viewText:find('move here',1,true))
 run()
 assert(writes==after and not layout.find(ratings,'5 stars',false))
 print('Collection preview, stale plan, compaction, custom views and repeat runs passed')
+
+local retired=rules.redundantWorkflowReview
+local duplicate=catalogue:createSmartCollection(retired[1],retired[2],workflow)
+duplicate.allowDelete=true
+local sameName=catalogue:createSmartCollection(retired[1],retired[2],unrelated)
+local confirmed,replaced=false,false
+local confirmationCount=0
+sdk.LrDialogs.confirm=function(_,summary)
+    confirmationCount=confirmationCount+1
+    assert(summary:find('Outstanding Issues',1,true))
+    if replaced then outstanding.rule=customRule end
+    return confirmed and 'ok' or 'cancel'
+end
+mod('RetireRedundantCollections')
+assert(confirmationCount==1 and layout.find(workflow,retired[1],false)==duplicate)
+confirmed,replaced=true,true
+mod('RetireRedundantCollections')
+assert(alerts[#alerts][3]=='critical' and confirmationCount==2 and layout.find(workflow,retired[1],false)==duplicate)
+mod('RetireRedundantCollections')
+assert(confirmationCount==2)
+outstanding.rule=rules.review[1][2]
+duplicate.rule=customRule
+mod('RetireRedundantCollections')
+assert(confirmationCount==2)
+duplicate.rule=retired[3][1]
+replaced=false
+mod('RetireRedundantCollections')
+assert(confirmationCount==3 and not layout.find(workflow,retired[1],false))
+assert(layout.find(unrelated,retired[1],false)==sameName and layout.find(review,rules.review[1][1],false)==outstanding)
+run()
+assert(not layout.find(workflow,retired[1],false),'Upgrades should not recreate the redundant collection')
+print('Redundant workflow removal validates the replacement, preserves custom views and does not recreate the duplicate')

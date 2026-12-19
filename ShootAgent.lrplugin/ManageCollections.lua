@@ -5,6 +5,7 @@ local Views=import 'LrView'
 local Context=import 'LrFunctionContext'
 local Binding=import 'LrBinding'
 local commands={
+ {title='Remove redundant workflow collection…',value='RetireRedundantCollections.lua'},
  {title='Preview a simpler Collections panel',value='CompactSmartCollections.lua'},
  {title='Tidy Workflow and AI Ratings',value='TidySmartCollections.lua'},
  {title='Create or repair Photographic Library',value='IntentCollections.lua'},
@@ -12,7 +13,6 @@ local commands={
  {title='Upgrade Catalogue Quality Smart Collections',value='ConfigureQualityCollectionsCommand.lua'},
  {title='Rationalise legacy Smart Collections',value='ProductionCollections.lua'},
  {title='Consolidate Photo Shoot Agent collections',value='ConsolidateCollections.lua'},
- {title='Build or refresh genre migration queues',value='GenreMigrationQueue.lua'},
  {title='Restore historical batch collections',value='RestoreBatchCollections.lua'},
  {title='Export Smart Collection audit',value='SmartCollectionAudit.lua'},
 }
