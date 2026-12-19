@@ -1,3 +1,4 @@
+local fs=dofile('tests/support/filesystem.lua')
 -- Run from release root in a fresh texlua process. Uses synthetic photos only.
 _PLUGIN={path='ShootAgent.lrplugin'}
 local sdk={LrPathUtils={child=function(a,b) return a..'/'..b end},LrPrefs={prefsForPlugin=function()return {} end}}
@@ -123,7 +124,7 @@ end
 print('Resolution tests passed')
 -- Run the menu with an isolated, synthetic plan and a real temporary journal.
 local tmp=os.tmpname()
-os.remove(tmp);assert(lfs.mkdir(tmp))
+os.remove(tmp);assert(fs.mkdir(tmp))
 local old=dofile
 local sampleRow=sample('fill')
 local target=photo(sampleRow)
@@ -143,7 +144,7 @@ sdk.LrUUID={generateUUID=function()return 'example' end}
 sdk.LrTasks={pcall=pcall,startAsyncTask=function(fn)fn()end,yield=function()end}
 sdk.LrFileUtils={exists=function(file)
     if file:match('/PrivateGeoPlan.lua$') then return 'file' end
-    return lfs.attributes(file,'mode')
+    return fs.exists(file)
 end}
 sdk.LrBinding={makePropertyTable=function()return {}end}
 sdk.LrView={bind=function(v)return v end,osFactory=function()return setmetatable({},{__index=function()return function(_,v)return v end end})end}
@@ -258,6 +259,6 @@ for _,ext in ipairs({'','.after','.applied'})do assert(os.remove(jp..ext))end
 function cat:withWriteAccessDo(_,fn) fn();return 'executed' end
 run();assert(message:find('No tracked photo changes') and message:find('stored review record'),message)
 assert(os.remove(jp))
-assert(lfs.rmdir(tmp))
+assert(fs.rmdir(tmp))
 dofile=old
 print('Menu preview, cancellation, apply, journal reload, repeat and recovery passed')

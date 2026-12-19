@@ -1,8 +1,9 @@
+local fs=dofile('tests/support/filesystem.lua')
 -- Exercise the real classification preflight against a minimal catalogue.
 _PLUGIN={path='ShootAgent.lrplugin'}
 local dir=os.tmpname()
 os.remove(dir)
-assert(lfs.mkdir(dir))
+assert(fs.mkdir(dir))
 local paths={}
 function import(name)
     if name=='LrPathUtils' then return {child=function(a,b)return a..'/'..b end} end
@@ -107,6 +108,6 @@ p.colorNameForLabel='grey'
 assert(run().assessment.editingGuidance=='Take a little off the top.')
 p.colorNameForLabel='yellow';assert(not pcall(run))
 for path in pairs(paths) do os.remove(path) end
-assert(lfs.rmdir(dir))
+assert(fs.rmdir(dir))
 assert(not source('ProcessPhotos'):find('CreativeExport'))
 print('Classification guidance, stale data, label stages and legacy imports passed')

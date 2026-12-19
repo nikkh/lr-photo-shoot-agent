@@ -1,3 +1,4 @@
+local fs=dofile('tests/support/filesystem.lua')
 _PLUGIN={path='ShootAgent.lrplugin'}
 local ref={latitude=52,longitude=-2,radiusKm=1,source='test'}
 local sdk={LrPathUtils={child=function(a,b) return a..'/'..b end},LrPrefs={prefsForPlugin=function() return {geoQualityReferences={test={['~WHERE|England|Town']=ref}}} end},LrTasks={pcall=pcall,yield=function() end}}
@@ -37,7 +38,7 @@ assert(r[2][10]==2 and r[3][12]=='' and r[40][12]=='' and r[5][11]=='Adjusted or
 assert(r[8]==nil and r[41][5]=='[No path]')
 local tmp=os.tmpname()
 os.remove(tmp)
-assert(lfs.mkdir(tmp))
+assert(fs.mkdir(tmp))
 local cleanup,report,message,cancel
 sdk.LrApplication={activeCatalog=function() return cat end}
 sdk.LrTasks.startAsyncTask=function(f) f() end
@@ -49,7 +50,7 @@ sdk.LrFunctionContext={callWithContext=function(_,fn)
  if cleanup then cleanup();cleanup=nil end
  assert(ok,e)
 end}
-sdk.LrFileUtils={exists=lfs.attributes,createAllDirectories=lfs.mkdir,move=os.rename,delete=os.remove}
+sdk.LrFileUtils={exists=fs.exists,createAllDirectories=fs.mkdir,move=os.rename,delete=os.remove}
 sdk.LrShell={revealInShell=function(p) report=p end}
 dofile(_PLUGIN.path..'/ExportEvidence.lua')
 assert(report,message)
@@ -59,5 +60,5 @@ assert(os.remove(report))
 cancel=true;report=nil
 dofile(_PLUGIN.path..'/ExportEvidence.lua')
 assert(not report and message:find('cancelled'))
-assert(lfs.rmdir(tmp))
+assert(fs.rmdir(tmp))
 print('Evidence export passed')
