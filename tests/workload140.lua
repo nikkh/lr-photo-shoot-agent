@@ -1,3 +1,4 @@
+local fs=dofile('tests/support/filesystem.lua')
 _PLUGIN={path='ShootAgent.lrplugin'}
 local ref={latitude=52,longitude=-2,radiusKm=1,source='test'}
 local sdk={LrPathUtils={child=function(a,b) return a..'/'..b end},LrPrefs={prefsForPlugin=function() return {geoQualityReferences={test={['~WHERE|England|Town']=ref}}} end},LrTasks={pcall=pcall,yield=function() end}}
@@ -43,7 +44,7 @@ assert(w.csv({'a"b','-2'},2)=='"a""b","-2"\r\n')
 print('Workload grouping and CSV tests passed')
 local tmp=os.tmpname()
 os.remove(tmp)
-assert(lfs.mkdir(tmp))
+assert(fs.mkdir(tmp))
 local cleanup,report,message,cancel
 sdk.LrApplication={activeCatalog=function() return cat end}
 sdk.LrTasks.startAsyncTask=function(f) f() end
@@ -55,7 +56,7 @@ sdk.LrFunctionContext={callWithContext=function(_,fn)
  if cleanup then cleanup();cleanup=nil end
  assert(ok,e)
 end}
-sdk.LrFileUtils={exists=lfs.attributes,createAllDirectories=lfs.mkdir,move=os.rename,delete=os.remove}
+sdk.LrFileUtils={exists=fs.exists,createAllDirectories=fs.mkdir,move=os.rename,delete=os.remove}
 sdk.LrShell={revealInShell=function(p) report=p end}
 dofile(_PLUGIN.path..'/ExportWorkload.lua')
 assert(report,message)
@@ -64,9 +65,9 @@ for _,file in ipairs({report,(report:gsub('/GPS%-','/Review-'))}) do
  local f=assert(io.open(file,'rb'));local data=f:read('*a');f:close()
  assert(data:find('Town') and #data>200);assert(os.remove(file))
 end
-assert(lfs.rmdir(root))
+assert(fs.rmdir(root))
 cancel=true;report=nil
 dofile(_PLUGIN.path..'/ExportWorkload.lua')
 assert(not report and message:find('cancelled'))
-assert(lfs.rmdir(tmp))
+assert(fs.rmdir(tmp))
 print('Paired export and cancellation passed')
