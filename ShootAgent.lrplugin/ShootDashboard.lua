@@ -101,6 +101,9 @@ local function run(ctx)
     elseif #shoot.ready>0 then
         nextStep=photoCount(#shoot.ready)..' ready to use'
         nextText='Open the green picks below or inspect the rating comparisons.'
+    elseif #shoot.other>0 then
+        nextStep=photoCount(#shoot.other)..' outside the standard workflow'
+        nextText='Open Other labels or flags to see the flag and label combinations.'
     else
         nextStep='Shoot progress'
         nextText='Select a different set in Grid to work on another part of the shoot.'
@@ -138,11 +141,15 @@ local function run(ctx)
     local photoTotal=#captured-#shoot.videos
     local scope=photoCount(photoTotal)..' selected'
     if #shoot.videos>0 then scope=scope..' · '..#shoot.videos..' video'..(#shoot.videos==1 and '' or 's') end
+    local flags=shoot.flags
+    local flagSummary=flags[1]..' picked  ·  '..flags[0]..' unflagged  ·  '..flags[-1]..' rejected'
+    if shoot.unknownFlags>0 then flagSummary=flagSummary..'  ·  '..shoot.unknownFlags..' with flag unavailable' end
     root=factory:column{spacing=12,
         factory:row{spacing=12,
             factory:static_text{title=scope,font='<system/bold>',width=268},
             button('inspect','Inspect photos',138,#shoot.videos<#captured),
             button('intent','Set photographic intent…',168,#shoot.videos<#captured)},
+        factory:static_text{title=flagSummary,width=width},
         factory:static_text{title=nextStep,font='<system/bold>'},
         factory:static_text{title=nextText,width=width,height_in_lines=2},
         factory:row(actions),
@@ -158,7 +165,7 @@ local function run(ctx)
                 factory:spacer{height=6},
                 factory:column(ratings)}},
         factory:separator{fill_horizontal=1},
-        factory:static_text{title='Choose a count to work on that group. In Grid, select a whole shoot or any subset to start again.',width=width,height_in_lines=2}}
+        factory:static_text{title='Flags and workflow stages are counted separately. Choose a count to work on that group.',width=width,height_in_lines=2}}
     local choice=Dialogs.presentModalDialog{title='Shoot dashboard',contents=root,actionVerb='Close',cancelVerb='< exclude >'}
     root=nil
     if choice=='export' and yellow>0 then
@@ -171,6 +178,15 @@ local function run(ctx)
         dofile(modulePath('ResultImport')).run(true,captured)
     elseif choice=='review' and #shoot.review>0 then
         assert(loadfile(modulePath('VisualReview')))(shoot.review)
+    elseif choice=='other' and #shoot.other>0 then
+        local details={}
+        for description,n in pairs(shoot.otherDetails) do
+            details[#details+1]=photoCount(n)..' · '..description
+        end
+        table.sort(details)
+        if Dialogs.confirm('Other labels or flags',table.concat(details,'\n'),'Select in Grid','Close')=='ok' then
+            showPhotos(catalog,shoot.other)
+        end
     elseif shoot[choice] and type(shoot[choice])=='table' and #shoot[choice]>0 then
         showPhotos(catalog,shoot[choice],choice=='missingGPS')
     end

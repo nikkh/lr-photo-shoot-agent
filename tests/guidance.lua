@@ -28,7 +28,7 @@ local fields={classifiedBatch='old',editingGuidance='Old advice'}
 function p:getPropertyForPlugin(_,k)return fields[k] end
 function p:setPropertyForPlugin(_,k,v)fields[k]=v end
 function p:getRawMetadata(k)return self[k] end
-function p:getFormattedMetadata()return '' end
+function p:getFormattedMetadata(k) if k=='label' then return self.label end; return '' end
 local cat={getKeywords=function()return {} end,getAllPhotos=function()return {p} end}
 put('COMPLETE.txt','')
 put('keywords.csv','KeywordPath,IncludeOnExport')
@@ -111,6 +111,28 @@ assert(run().assessment.editingGuidance==nil)
 p.colorNameForLabel='grey'
 assert(run().assessment.editingGuidance=='Take a little off the top.')
 p.colorNameForLabel='yellow';assert(not pcall(run))
+p.colorNameForLabel='gray'
+p.label=''
+local originalRaw=p.getRawMetadata
+function p:getRawMetadata(k)
+    assert(k~='label','Label text is formatted metadata')
+    return originalRaw(self,k)
+end
+assert(model.stage(p)=='Editing advice' and model.stage(p,true)=='Other label')
+batch(true,'Crop the marquee.')
+local metadata=assert(io.open(dir..'/metadata.csv','rb'))
+local oldMetadata=metadata:read('*a'):gsub(',Editing advice\n',',Other label\n')
+metadata:close()
+put('metadata.csv',oldMetadata:sub(1,-2))
+put('result-assessments.csv',a.guidedHeader..'\n1,u,new,pilot-2,8,7,6,8,7,Clear subject,')
+local manifest='Key,Value\nPluginVersion,2.0.0.'
+local tail='\nSchemaVersion,1\nBatchID,new\nAssessmentRubric,pilot-2\nEditingGuidanceSchema,1'
+put('manifest.csv',manifest..'24'..tail)
+assert(run().assessment.editingGuidance==nil)
+put('manifest.csv',manifest..'25'..tail)
+assert(not pcall(run))
+p.getRawMetadata=originalRaw
+
 for path in pairs(paths) do os.remove(path) end
 assert(fs.rmdir(dir))
 assert(not source('ProcessPhotos'):find('CreativeExport'))

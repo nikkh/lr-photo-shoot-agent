@@ -2,16 +2,19 @@
 local M={}
 local function mod(name) return dofile(import('LrPathUtils').child(_PLUGIN.path,name..'.lua')) end
 
-function M.stage(p)
+function M.stage(p,legacyLabel)
     if p:getRawMetadata('isVideo') then return 'Video' end
     local c=p:getRawMetadata('colorNameForLabel')
     if p:getRawMetadata('pickStatus')==-1 or c=='red' then return 'Rejected' end
-    if c=='none' then return 'Editing advice' end
-    -- An empty colour and a custom text label can look alike. Only treat
-    -- an ambiguous value as unlabelled when the label text is also empty.
-    if c==nil or c=='' or c=='gray' or c=='grey' or c=='white' then
-        local ok,label=pcall(function() return p:getRawMetadata('label') end)
+    if legacyLabel and c=='none' then return 'Editing advice' end
+    -- Lightroom exposes the label text as formatted metadata.
+    if c==nil or c=='' or c=='none' or c=='gray' or c=='grey' or c=='white' then
+        local ok,label=pcall(function()
+            if legacyLabel then return p:getRawMetadata('label') end
+            return p:getFormattedMetadata('label')
+        end)
         if ok and (label==nil or label=='') then return 'Editing advice' end
+        if not ok and c=='none' then return 'Editing advice' end
     end
     if c=='yellow' or c=='green' then return 'Constructive critique' end
     return 'Other label'
@@ -97,7 +100,7 @@ function M.shoot(photos,advance)
     local eligible,issues=mod('QualityEligibility'),mod('ReviewIssues')
     local s={cull={},develop={},yellow={},ready={},rejected={},other={},videos={},
         missingGPS={},review={},aiHigher={},manualHigher={},candidates={},
-        manual={0,0,0,0,0},ai={0,0,0,0,0},paired=0}
+        manual={0,0,0,0,0},ai={0,0,0,0,0},paired=0,flags={[1]=0,[0]=0,[-1]=0},unknownFlags=0,otherDetails={}}
     local function add(bucket,photo)
         bucket[#bucket+1]=photo
     end
@@ -106,6 +109,10 @@ function M.shoot(photos,advance)
         local stage=M.stage(photo)
         local pick=photo:getRawMetadata('pickStatus')
         local label=photo:getRawMetadata('colorNameForLabel')
+        if stage~='Video' then
+            if s.flags[pick] then s.flags[pick]=s.flags[pick]+1
+            else s.unknownFlags=s.unknownFlags+1 end
+        end
         if stage=='Video' then
             add(s.videos,photo)
         elseif stage=='Rejected' then
@@ -124,6 +131,12 @@ function M.shoot(photos,advance)
             add(s.ready,photo)
         else
             add(s.other,photo)
+            local ok,labelText=pcall(function() return photo:getFormattedMetadata('label') end)
+            local colour=label and label~='' and label or 'unavailable'
+            local description=({[1]='Picked',[0]='Unflagged',[-1]='Rejected'})[pick] or 'Flag unavailable'
+            description=description..' · '..(ok and labelText and labelText~='' and ('Label: '..labelText)
+                or 'No readable label text')..' · Colour: '..colour
+            s.otherDetails[description]=(s.otherDetails[description] or 0)+1
         end
         if stage~='Video' and stage~='Rejected' and photo:getPropertyForPlugin(_PLUGIN,'reviewStatus')=='Review required' then
             local snapshot=M.read(photo)
