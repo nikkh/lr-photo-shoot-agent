@@ -73,15 +73,21 @@ local function run(ctx)
     local function button(key,label,width,enabled)
         return factory:push_button{title=label,width=width,enabled=enabled,action=function() choose(key) end}
     end
-    local function row(key,label)
-        local n=#shoot[key]
-        return factory:row{spacing=8,
-            factory:static_text{title=label,width=210},
-            button(key,tostring(n),54,n>0)}
+    local function heading(title)
+        return factory:static_text{title=title,font='<system/bold>'}
     end
-    local width=600
-    local nextStep,nextText
+    local function addGroup(section,key,label,verb)
+        local n=#shoot[key]
+        if n==0 then return end
+        section[#section+1]=factory:row{spacing=8,
+            factory:static_text{title=label,width=184},
+            button(key,verb..' '..n,94,true)}
+    end
+    local width=602
     local yellow,missing=#shoot.yellow,#shoot.missingGPS
+    local readyCount=#shoot.ready
+    local readyView=readyCount>0 and yellow==0 and #shoot.develop==0 and #shoot.cull==0 and #shoot.other==0
+    local nextStep,nextText
     if yellow>0 then
         nextStep='Next up: Classify '..photoCount(yellow)
         if missing>0 then
@@ -91,52 +97,62 @@ local function run(ctx)
         end
     elseif #shoot.develop>0 then
         nextStep='Next up: Develop '..photoCount(#shoot.develop)
-        nextText='Open the picked photos below. Mark each one yellow when its edit is ready.'
+        nextText='Select the picked photos below. Mark each one yellow when its edit is ready.'
     elseif #shoot.cull>0 then
         nextStep='Next up: Cull '..photoCount(#shoot.cull)
-        nextText='Open the unflagged photos below. Use P to pick or X to reject in Lightroom.'
-    elseif #shoot.review>0 then
-        nextStep='Next up: Review decisions'
-        nextText='Open the follow-up decisions below. Green picks are already ready to use.'
-    elseif #shoot.ready>0 then
-        nextStep=photoCount(#shoot.ready)..' ready to use'
-        nextText='Open the green picks below or inspect the rating comparisons.'
+        nextText='Select the unflagged photos below. Use P to pick or X to reject in Lightroom.'
+    elseif readyView then
+        nextStep=photoCount(readyCount)..' ready to use'
+        nextText=#shoot.review>0 and (photoCount(#shoot.review)..' with follow-up decisions.')
+            or 'No outstanding review decisions in this selection.'
     elseif #shoot.other>0 then
         nextStep=photoCount(#shoot.other)..' outside the standard workflow'
         nextText='Open Other labels or flags to see the flag and label combinations.'
-    else
-        nextStep='Shoot progress'
-        nextText='Select a different set in Grid to work on another part of the shoot.'
-    end
-    local actions={spacing=10,
-        button('export','Export '..yellow..' for classification',208,yellow>0),
-        button('import','Import results',132,true)}
-    if missing>0 then
-        actions[#actions+1]=button('missingGPS','Show '..missing..' without GPS',164,true)
+    elseif #shoot.review>0 then
+        nextStep='Next up: Review decisions'
     end
 
-    local stages={spacing=6,place_vertical=0,
-        factory:static_text{title='Shoot progress',font='<system/bold>'},
-        row('cull','Still to pick or reject'),
-        row('develop','Picked · To develop'),
-        row('yellow','Yellow · Ready to classify'),
-        row('ready','Green · Ready to use'),
-        row('rejected','Rejected'),
-        row('other','Other labels or flags')}
-    if #shoot.videos>0 then stages[#stages+1]=row('videos','Videos (classification skips these)') end
+    local actions={spacing=10,button('import','Import results',132,true)}
+    if yellow>0 then table.insert(actions,1,button('export','Export '..yellow..' for classification',208,true)) end
+    if missing>0 then actions[#actions+1]=button('missingGPS','Show '..missing..' without GPS',164,true) end
+
+    local stages={spacing=6,place_vertical=0,heading('Shoot progress')}
+    addGroup(stages,'cull','Still to pick or reject','Select')
+    addGroup(stages,'develop','Picked · To develop','Select')
+    addGroup(stages,'yellow','Yellow · Ready to classify','Select')
+    addGroup(stages,'ready','Green · Ready to use','Select')
+    addGroup(stages,'rejected','Rejected','Select')
+    addGroup(stages,'other','Other labels or flags','Open')
+    addGroup(stages,'videos','Videos (classification skips these)','Select')
 
     local ratings={spacing=5,
-        factory:static_text{title='Ready photos with both ratings: '..shoot.paired,font='<system/bold>'},
+        heading('Ready photos with both ratings: '..shoot.paired),
         factory:row{spacing=10,
             factory:static_text{title='Stars',width=50},
             factory:static_text{title='Lightroom',width=66,alignment='right'},
             factory:static_text{title='AI',width=56,alignment='right'}}}
     for stars=5,1,-1 do
-        ratings[#ratings+1]=factory:row{spacing=10,
-            factory:static_text{title=tostring(stars),width=50},
-            factory:static_text{title=tostring(shoot.manual[stars]),width=66,alignment='right'},
-            factory:static_text{title=tostring(shoot.ai[stars]),width=56,alignment='right'}}
+        if shoot.manual[stars]+shoot.ai[stars]>0 then
+            ratings[#ratings+1]=factory:row{spacing=10,
+                factory:static_text{title=tostring(stars),width=50},
+                factory:static_text{title=tostring(shoot.manual[stars]),width=66,alignment='right'},
+                factory:static_text{title=tostring(shoot.ai[stars]),width=56,alignment='right'}}
+        end
     end
+    local quality={spacing=6,place_vertical=0,heading('Compare ratings')}
+    addGroup(quality,'largeGap','Ratings differ by 2+ stars','Inspect')
+    addGroup(quality,'aiHigher','AI rated higher','Inspect')
+    addGroup(quality,'manualHigher','You rated higher','Inspect')
+    if shoot.paired>0 then quality[#quality+1]=factory:column(ratings) end
+
+    local standouts={spacing=6,place_vertical=0,heading('Start with the five-star photos')}
+    addGroup(standouts,'aiFive','AI five stars','Inspect')
+    addGroup(standouts,'manualFive','Lightroom five stars','Inspect')
+    if #shoot.candidates<readyCount then
+        addGroup(standouts,'candidates','4 or 5 stars from either','Inspect')
+    end
+    if #standouts==1 then standouts[1]=heading('Ready photos') end
+    addGroup(standouts,'ready','All ready photos','Select')
 
     local photoTotal=#captured-#shoot.videos
     local scope=photoCount(photoTotal)..' selected'
@@ -144,28 +160,36 @@ local function run(ctx)
     local flags=shoot.flags
     local flagSummary=flags[1]..' picked  ·  '..flags[0]..' unflagged  ·  '..flags[-1]..' rejected'
     if shoot.unknownFlags>0 then flagSummary=flagSummary..'  ·  '..shoot.unknownFlags..' with flag unavailable' end
-    root=factory:column{spacing=12,
-        factory:row{spacing=12,
-            factory:static_text{title=scope,font='<system/bold>',width=268},
-            button('inspect','Inspect photos',138,#shoot.videos<#captured),
-            button('intent','Set photographic intent…',168,#shoot.videos<#captured)},
-        factory:static_text{title=flagSummary,width=width},
-        factory:static_text{title=nextStep,font='<system/bold>'},
-        factory:static_text{title=nextText,width=width,height_in_lines=2},
-        factory:row(actions),
-        factory:separator{fill_horizontal=1},
-        factory:row{spacing=28,
-            factory:column(stages),
-            factory:column{spacing=6,place_vertical=0,
-                factory:static_text{title='Photographs worth a second look',font='<system/bold>'},
-                row('review','Follow-up decisions'),
-                row('aiHigher','AI rated higher'),
-                row('manualHigher','You rated higher'),
-                row('candidates','Possible portfolio candidates'),
-                factory:spacer{height=6},
-                factory:column(ratings)}},
-        factory:separator{fill_horizontal=1},
-        factory:static_text{title='Flags and workflow stages are counted separately. Choose a count to work on that group.',width=width,height_in_lines=2}}
+    local contents={spacing=12,factory:row{spacing=12,
+        factory:static_text{title=scope,font='<system/bold>',width=268},
+        button('inspect','Inspect photos',138,#shoot.videos<#captured),
+        button('intent','Set photographic intent…',168,#shoot.videos<#captured)}}
+    if not readyView then contents[#contents+1]=factory:static_text{title=flagSummary,width=width} end
+    if nextStep then contents[#contents+1]=heading(nextStep) end
+    if nextText then contents[#contents+1]=factory:static_text{title=nextText,width=width,height_in_lines=readyView and 1 or 2} end
+    if #shoot.review>0 then
+        contents[#contents+1]=button('review','Review decisions ('..#shoot.review..')',220,true)
+    end
+    if not readyView then contents[#contents+1]=factory:row(actions) end
+    contents[#contents+1]=factory:separator{fill_horizontal=1}
+    local panels={spacing=24}
+    if readyView then
+        panels[#panels+1]=factory:column(standouts)
+        if #quality>1 then panels[#panels+1]=factory:column(quality) end
+    else
+        panels[#panels+1]=factory:column(stages)
+        if #standouts>2 then panels[#panels+1]=factory:column(standouts) end
+    end
+    contents[#contents+1]=factory:row(panels)
+    if not readyView and #quality>1 then contents[#contents+1]=factory:column(quality) end
+    if readyView then
+        local extras={spacing=10,button('import','Import results',132,true)}
+        if #shoot.rejected>0 then extras[#extras+1]=button('rejected','Select rejected ('..#shoot.rejected..')',154,true) end
+        if #shoot.videos>0 then extras[#extras+1]=button('videos','Select videos ('..#shoot.videos..')',134,true) end
+        contents[#contents+1]=factory:separator{fill_horizontal=1}
+        contents[#contents+1]=factory:row(extras)
+    end
+    root=factory:column(contents)
     local choice=Dialogs.presentModalDialog{title='Shoot dashboard',contents=root,actionVerb='Close',cancelVerb='< exclude >'}
     root=nil
     if choice=='export' and yellow>0 then
@@ -188,7 +212,14 @@ local function run(ctx)
             showPhotos(catalog,shoot.other)
         end
     elseif shoot[choice] and type(shoot[choice])=='table' and #shoot[choice]>0 then
-        showPhotos(catalog,shoot[choice],choice=='missingGPS')
+        local titles={aiFive='AI five stars',manualFive='Lightroom five stars',candidates='4 or 5 stars from either',
+            largeGap='Ratings differ by 2+ stars',aiHigher='AI rated higher',manualHigher='You rated higher'}
+        if titles[choice] then
+            local photos=shoot[choice]
+            dofile(modulePath('PhotoAssessment')).show(photos,photos[1],titles[choice])
+        else
+            showPhotos(catalog,shoot[choice],choice=='missingGPS')
+        end
     end
 end
 

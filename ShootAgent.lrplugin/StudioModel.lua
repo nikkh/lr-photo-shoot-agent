@@ -119,7 +119,7 @@ end
 function M.shoot(photos,advance)
     local eligible,issues=mod('QualityEligibility'),mod('ReviewIssues')
     local s={cull={},develop={},yellow={},ready={},rejected={},other={},videos={},
-        missingGPS={},review={},aiHigher={},manualHigher={},candidates={},
+        missingGPS={},review={},aiHigher={},manualHigher={},largeGap={},candidates={},aiFive={},manualFive={},
         manual={0,0,0,0,0},ai={0,0,0,0,0},paired=0,flags={[1]=0,[0]=0,[-1]=0},unknownFlags=0,otherDetails={}}
     local function add(bucket,photo)
         bucket[#bucket+1]=photo
@@ -173,9 +173,12 @@ function M.shoot(photos,advance)
             s.manual[manual]=s.manual[manual]+1
             s.ai[ai]=s.ai[ai]+1
             s.paired=s.paired+1
+            if math.abs(ai-manual)>=2 then add(s.largeGap,photo) end
             if ai>manual then add(s.aiHigher,photo)
             elseif manual>ai then add(s.manualHigher,photo) end
         end
+        if ai==5 then add(s.aiFive,photo) end
+        if manual==5 then add(s.manualFive,photo) end
         if M.portfolioCandidate(manual,ai) then add(s.candidates,photo) end
     end
     return s

@@ -1,4 +1,10 @@
-# Photo Shoot Agent 2.1 Preview 4
+# Photo Shoot Agent 2.1 Preview 5
+
+## Shoot dashboard for review after classification
+
+Once the selection has ready photos and no open workflow stages, the Shoot dashboard puts five-star photos and rating disagreements first. AI and Lightroom five-star counts include independently rated ready photos. Comparison rows use photos with both ratings. Counts open the matching photographs in the inspector. The dashboard offers a 4- or 5-star group when it narrows the ready selection.
+
+During processing, the dashboard shows the populated workflow stages and the available actions. Outstanding decisions are accessible directly. Export appears when selected yellow picks are ready to classify, and import stays available.
 
 ## Identify a plant in review
 
@@ -19,7 +25,7 @@ This is the five-star share of the currently eligible catalogue. Years can have 
 ## Install the preview on macOS
 
 1. Back up the Lightroom Classic catalogue and retain the 2.0.0 plug-in folder.
-2. Extract the installation ZIP. In **File → Plug-in Manager**, disable the previous Photo Shoot Agent instance and add the extracted `ShootAgent.lrplugin` folder. Check that **Photo Shoot Agent 2.1 Preview 4** appears.
-3. Open the Portfolio dashboard and its trend. Check a year against the AI ratings in Lightroom, then choose **Back** to return to the dashboard.
+2. Extract the installation ZIP. In **File → Plug-in Manager**, disable the previous Photo Shoot Agent instance and add the extracted `ShootAgent.lrplugin` folder. Check that **Photo Shoot Agent 2.1 Preview 5** appears.
+3. Open **Shoot dashboard** on a completed shoot and inspect a five-star count. Then test a shoot with yellow photos to check the classification actions.
 
 To return to 2.0.0, disable the preview and re-enable 2.0.0.
