@@ -341,3 +341,67 @@ function dialogs.confirm(title,msg)
 end
 assert(birdDecision('chooseSpecies') and chosenBird and p.keywords[2]==chosenBird)
 print('Explicit species creation in original branch passed')
+
+local plants=keyword('~Plants',birds:getParent():getParent())
+local trees=keyword('tree',plants)
+local rowan=keyword('Rowan',trees)
+local rowanPath='~WHAT|~Living Things|~Plants|tree|Rowan'
+local food={key='identification.waxwing-food-plant',category='Subject identification',status='Open',
+    reason='Check the berries.',proposed='',incorrect=''}
+local function resetPlant(photo)
+    photo.keywords={raven,aviemore}
+    ledger.write(photo,{food,extra})
+end
+local function plantDecision(list)
+    local snapshots={}
+    for i,photo in ipairs(list) do snapshots[i]=model.read(photo) end
+    return review.runNow('choosePlant',list,snapshots,nil,food.key)
+end
+for _,photo in ipairs(group) do resetPlant(photo) end
+local plantPicker='cancel'
+local adding=false
+function dialogs.presentModalDialog(d)
+    assert(d.title=='Choose food plant')
+    local v=d.contents.bind_to_object
+    v.query=adding and 'tree' or 'Rowan';v.observers.query()
+    assert(v.choice==(adding and rowanPath:match('^(.*)|') or rowanPath))
+    if adding then v.create=true;v.child='Crab apple' end
+    return plantPicker
+end
+assert(not plantDecision(group) and #group[1].keywords==2)
+plantPicker='ok'
+function dialogs.confirm(title,msg)
+    assert(title=='Assign food plant?' and msg:find('Rowan',1,true) and msg:find('5 photos',1,true))
+    return 'cancel'
+end
+assert(not plantDecision(group) and #group[1].keywords==2)
+function dialogs.confirm(title,msg)
+    assert(title=='Assign food plant?' and msg:find('Assign existing keyword',1,true))
+    return 'ok'
+end
+assert(plantDecision(group))
+for i,photo in ipairs(group) do
+    assert(photo.keywords[1]==raven and photo.keywords[2]==aviemore and photo.keywords[3]==rowan)
+    local records=ledger.unpack(ledger.read(photo))
+    assert(records[1].status=='Resolved' and records[2].status=='Open')
+    assert(photo.gps.latitude==i and photo.gps.longitude==2)
+    resetPlant(photo)
+end
+adding=true
+local crab
+function cat:createKeyword(name,_,_,parent)
+    assert(not crab and name=='Crab apple' and parent==trees)
+    crab=keyword(name,parent)
+    return crab
+end
+function dialogs.confirm(title,msg)
+    assert(title=='Assign food plant?' and msg:find('Create and assign',1,true) and msg:find('2 photos',1,true))
+    return 'ok'
+end
+assert(plantDecision({group[2],group[4]}) and crab)
+for i,photo in ipairs(group) do
+    local selected=(i==2 or i==4)
+    assert(photo.keywords[3]==(selected and crab or nil))
+    assert(ledger.unpack(ledger.read(photo))[1].status==(selected and 'Resolved' or 'Open'))
+end
+print('Shared food-plant picker, cancellations, creation and review isolation passed')

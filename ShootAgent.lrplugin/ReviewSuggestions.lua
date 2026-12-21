@@ -233,7 +233,68 @@ function M.species(catalog,entries,mode,read,same,gate,label)
     return M.apply(catalog,first.photo,first.original,first.records,issue,target,keep and '' or issue.incorrect,
         read,same,gate,label,entries,mode)
 end
-function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,gate,label,batch,speciesMode)
+function M.foodPlant(catalog,entries,read,same,gate,label)
+    local first=entries[1]
+    local issue=first.chosen
+    local copy=dofile(Paths.child(_PLUGIN.path,'ReviewCopy.lua'))
+    for _,entry in ipairs(entries) do
+        assert(copy.foodPlant(entry.chosen) and entry.chosen.reason==issue.reason,'Different food-plant questions. Reopen Review decisions.')
+    end
+
+    local plants='~WHAT|~Living Things|~Plants'
+    local idx=index(catalog)
+    local search=dofile(Paths.child(_PLUGIN.path,'LocationPicker.lua'))
+    local items,known={},{}
+    for path in pairs(idx) do
+        if path==plants or path:sub(1,#plants+1)==plants..'|' then
+            local name=path==plants and 'Plants' or path:sub(#plants+2):gsub('|','  ›  ')
+            items[#items+1]={title=name,value=path}
+            known[path:lower()]=path
+        end
+    end
+    table.sort(items,function(a,b)return a.title:lower()<b.title:lower() end)
+    local V=import 'LrView'
+    local f,bind=V.osFactory(),V.bind
+    local target
+    import('LrFunctionContext').callWithContext('Choose food plant',function(ctx)
+        local v=import('LrBinding').makePropertyTable(ctx)
+        v.query='';v.create=false;v.child=''
+        local function filter()
+            local results,exact=search.matches(items,v.query)
+            v.choice=exact or (#results==1 and results[1].value) or ''
+            if v.choice=='' then table.insert(results,1,{title='Select a plant or parent',value=''}) end
+            v.results=results
+        end
+        v:addObserver('query',filter);filter()
+        local title=#entries==1 and 'Choose a food plant for this photo' or ('Choose one food plant for '..#entries..' photos')
+        local content=f:column{bind_to_object=v,spacing=f:control_spacing(),
+            f:static_text{title=title,font='<system/bold>'},
+            f:static_text{title='Search by plant name. To add a new keyword, select its parent first.',width=480,height_in_lines=2},
+            f:edit_field{value=bind('query'),immediate=true,width=480},
+            f:popup_menu{items=bind('results'),value=bind('choice'),width=480},
+            f:checkbox{title='Add a new plant under the selected keyword',value=bind('create')},
+            f:edit_field{value=bind('child'),enabled=bind('create'),immediate=true,width=480}}
+        while Dialogs.presentModalDialog{title='Choose food plant',contents=content,actionVerb='Review change'}=='ok' do
+            for _,item in ipairs(v.results) do
+                if item.value~='' and item.value==v.choice then
+                    local path=item.value
+                    if v.create then
+                        local child=v.child:match('^%s*(.-)%s*$')
+                        if child=='' or child:find('[|%c]') or child:sub(1,1)=='~' then break end
+                        path=path..'|'..child
+                        path=known[path:lower()] or path
+                    end
+                    if allowed(path) then target=path;return end
+                    break
+                end
+            end
+            Dialogs.message('Check the plant keyword','Select an existing plant or a parent and enter one new plant name.','info')
+        end
+    end)
+    if not target then return end
+    return M.apply(catalog,first.photo,first.original,first.records,issue,target,'',read,same,gate,label,entries,'choosePlant')
+end
+function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,gate,label,batch,keywordMode)
     assert(allowed(proposal),'Invalid or protected proposed path')
     local idx=index(catalog)
     local old=incorrect~='' and assert(idx[incorrect],'Incorrect keyword missing') or nil
@@ -245,8 +306,8 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
     local photos,mixed={},{}
     local approximate=false
     local values,prior
-    local keeping=speciesMode=='keepSpecies'
-    assert(not batch or geo or speciesMode,'Unsupported shared correction')
+    local keeping=keywordMode=='keepSpecies'
+    assert(not batch or geo or keywordMode,'Unsupported shared correction')
     if keeping then assert(idx[proposal],'Current species missing') end
     for i,entry in ipairs(entries) do
         local photo=entry.photo
@@ -317,7 +378,12 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
             end
         end)
         if not values then return end
-    elseif speciesMode then
+    elseif keywordMode=='choosePlant' then
+        local action=#missing>0 and 'Create and assign' or 'Assign existing keyword'
+        local scope=#photos==1 and 'this photo' or (#photos..' photos')
+        local message=action..' — '..proposal:gsub('|',' › ')..'\n\nApply to '..scope..' and close the food-plant question.'
+        if Dialogs.confirm('Assign food plant?',message,'Assign','Cancel')~='ok' then return end
+    elseif keywordMode then
         if not keeping then
             local oldName,newName=incorrect:match('[^|]+$'),proposal:match('[^|]+$')
             local action=#missing>0 and 'Create and assign' or 'Use existing keyword'
