@@ -98,9 +98,9 @@ local function run(ctx)
             elseif replacement then
                 data.change='Use opens a preview before applying. Keep closes this warning without changing the photo.'
             elseif foodPlant then
-                data.change='The berries are under review. Leave the plant unidentified to close this question without changing keywords, or skip to revisit it.'
+                data.change='Choose or create a keyword for the berries. Leave the plant unidentified to close this question without changing keywords.'
                 if g.count>1 then
-                    data.change='The berries are under review. Use Review individually to see this question alongside the other open questions.'
+                    data.change='Choose a plant for the berries. Other review questions on this photo will stay open.'
                 end
             elseif identificationReason and g.count==1 then
                 data.change=identificationReason
@@ -150,12 +150,14 @@ local function run(ctx)
             actions[#actions+1]=button('Keep '..replacement.old,'keepLocation','one',panelWidth)
         elseif quick then
             row('Confirm location','resolve')
+        elseif foodPlant then
+            row('Choose food plant…','choosePlant')
+            if g.count==1 then row('Leave plant unidentified','leavePlant') end
         elseif simple then
             row('Approve keyword','approve')
             row('Decline keyword','decline')
         elseif g.count==1 and not r.key:match('^legacy%-') then
-            if foodPlant then row('Leave plant unidentified','leavePlant')
-            else row(copy.isLocation(r) and 'Keep current location' or 'Mark as resolved','resolve') end
+            row(copy.isLocation(r) and 'Keep current location' or 'Mark as resolved','resolve')
         end
         if copy.isLocation(r) then
             row('Specify different location…','location')
@@ -312,7 +314,7 @@ local function run(ctx)
         if mode~='skip' then
             local check=mode=='keepLocation' and r.incorrect or (mode=='resolve' and quick or nil)
             local done=review.runNow(mode,photos,snapshots,check,r.key)
-            if species and done and g.count>1 then
+            if (species or mode=='choosePlant') and done and g.count>1 then
                 local fresh=model.group({p},issues,copy.question)[1]
                 if fresh then groups[group]=fresh;return {group=group,pos=1} end
             end

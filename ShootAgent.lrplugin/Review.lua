@@ -360,12 +360,12 @@ function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
                 return
             end
             if explicit then
-                assert(mode=='leavePlant' or mode=='keepSpecies' or mode=='useSpecies' or mode=='chooseSpecies' or mode=='useLocation' or mode=='keepLocation' or mode=='location' or mode=='individual' or mode=='approve' or mode=='decline' or mode=='resolve','Invalid decision')
+                assert(mode=='choosePlant' or mode=='leavePlant' or mode=='keepSpecies' or mode=='useSpecies' or mode=='chooseSpecies' or mode=='useLocation' or mode=='keepLocation' or mode=='location' or mode=='individual' or mode=='approve' or mode=='decline' or mode=='resolve','Invalid decision')
                 for i,p in ipairs(explicit) do
                     assert(same(read(p),snapshots[i]),'Review changed. Reopen Review decisions.')
                 end
             end
-            if mode=='keepSpecies' or mode=='useSpecies' or mode=='chooseSpecies' then
+            if mode=='choosePlant' or mode=='keepSpecies' or mode=='useSpecies' or mode=='chooseSpecies' then
                 assert(explicit and #explicit>0 and issueKey,'Select photos for identification')
                 local entries={}
                 for i,p in ipairs(explicit) do
@@ -379,6 +379,9 @@ function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
                     end
                     assert(chosen,'Identification changed. Reopen Review decisions.')
                     entries[i]={photo=p,original=snapshots[i],records=records,chosen=chosen}
+                end
+                if mode=='choosePlant' then
+                    return suggestions.foodPlant(catalog,entries,read,same,writeGate,label)
                 end
                 return suggestions.species(catalog,entries,mode,read,same,writeGate,label)
             end
