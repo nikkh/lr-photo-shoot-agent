@@ -29,7 +29,8 @@ local function run(ctx)
         for i,entry in ipairs(groups) do
             local n=#entry.items
             local name=entry.items[1].photo:getFormattedMetadata('fileName') or ''
-            items[i]={title='Group '..i..'  ·  '..n..(n==1 and ' photo' or ' photos')..'  ·  '..entry.issue.category..'  ·  '..name,value=i}
+            local subject=copy.foodPlant(entry.issue) and 'Food plant' or entry.issue.category
+            items[i]={title='Group '..i..'  ·  '..n..(n==1 and ' photo' or ' photos')..'  ·  '..subject..'  ·  '..name,value=i}
         end
         local g=groups[group]
         local p=g.items[pos].photo
@@ -57,6 +58,8 @@ local function run(ctx)
             props.markedTitle='Marked ('..n..')'
         end
         local r=g.issue
+        local foodPlant=copy.foodPlant(r)
+        local identificationReason=copy.identificationReason(r)
         local replacement=#g.items==1 and g.count==1 and copy.replacement(p,r)
         local species=copy.species(p,r)
         if species then
@@ -94,6 +97,13 @@ local function run(ctx)
                 data.change='Keep closes this suggestion immediately. You can check any replacement before applying it.'
             elseif replacement then
                 data.change='Use opens a preview before applying. Keep closes this warning without changing the photo.'
+            elseif foodPlant then
+                data.change='The berries are under review. Leave the plant unidentified to close this question without changing keywords, or skip to revisit it.'
+                if g.count>1 then
+                    data.change='The berries are under review. Use Review individually to see this question alongside the other open questions.'
+                end
+            elseif identificationReason and g.count==1 then
+                data.change=identificationReason
             elseif copy.isLocation(r) and not quick then
                 local _,context=copy.context(p,r)
                 data.change=context
@@ -144,7 +154,8 @@ local function run(ctx)
             row('Approve keyword','approve')
             row('Decline keyword','decline')
         elseif g.count==1 and not r.key:match('^legacy%-') then
-            row(copy.isLocation(r) and 'Keep current location' or 'Mark as resolved','resolve')
+            if foodPlant then row('Leave plant unidentified','leavePlant')
+            else row(copy.isLocation(r) and 'Keep current location' or 'Mark as resolved','resolve') end
         end
         if copy.isLocation(r) then
             row('Specify different location…','location')
@@ -257,7 +268,8 @@ local function run(ctx)
                 left,
                 f:column{spacing=6,
                     f:static_text{title=bind('reason'),font='<system/bold>',width=372,height_in_lines=2},
-                    line('change',(g.count>1 or (copy.isLocation(r) and not quick)) and 3 or 2),
+                    line('change',(foodPlant or identificationReason) and 4
+                        or ((g.count>1 or (copy.isLocation(r) and not quick)) and 3 or 2)),
                     f:spacer{height=4},f:column(actions),
                     f:spacer{height=10},
                     f:row{spacing=gap,

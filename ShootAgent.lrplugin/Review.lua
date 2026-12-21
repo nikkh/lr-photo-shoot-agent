@@ -360,7 +360,7 @@ function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
                 return
             end
             if explicit then
-                assert(mode=='keepSpecies' or mode=='useSpecies' or mode=='chooseSpecies' or mode=='useLocation' or mode=='keepLocation' or mode=='location' or mode=='individual' or mode=='approve' or mode=='decline' or mode=='resolve','Invalid decision')
+                assert(mode=='leavePlant' or mode=='keepSpecies' or mode=='useSpecies' or mode=='chooseSpecies' or mode=='useLocation' or mode=='keepLocation' or mode=='location' or mode=='individual' or mode=='approve' or mode=='decline' or mode=='resolve','Invalid decision')
                 for i,p in ipairs(explicit) do
                     assert(same(read(p),snapshots[i]),'Review changed. Reopen Review decisions.')
                 end
@@ -381,6 +381,11 @@ function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
                     entries[i]={photo=p,original=snapshots[i],records=records,chosen=chosen}
                 end
                 return suggestions.species(catalog,entries,mode,read,same,writeGate,label)
+            end
+            local leavePlant=mode=='leavePlant'
+            if leavePlant then
+                assert(explicit and issueKey,'Select photos for the food-plant review')
+                mode='resolve'
             end
             local keep=mode=='keepLocation'
             if keep then
@@ -468,6 +473,19 @@ function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
             end
             if #records==0 then Dialogs.message(label,'No selected photos require review.','info'); return end
             assert(#records==#selected,'Select only photographs requiring review')
+            if leavePlant then
+                local copy=dofile(Paths.child(_PLUGIN.path,'ReviewCopy.lua'))
+                for _,record in ipairs(records) do
+                    local open=0
+                    for _,issue in ipairs(record.issues) do
+                        if issue.status=='Open' then
+                            open=open+1
+                            assert(issue.key==issueKey and copy.foodPlant(issue),'Food-plant question changed. Reopen Review decisions.')
+                        end
+                    end
+                    assert(open==1,'Review the issues individually.')
+                end
+            end
             if mode=='approve' or mode=='decline' then
                 local paths={}
                 for path in pairs(common or {}) do paths[#paths+1]=path end
@@ -529,7 +547,7 @@ function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
                 end
             end
             checkLocation()
-            if not locationQuestion and Dialogs.confirm(label..' — '..mode..' review?',summary,'Confirm','Cancel')~='ok' then return end
+            if not locationQuestion and not leavePlant and Dialogs.confirm(label..' — '..mode..' review?',summary,'Confirm','Cancel')~='ok' then return end
             local auditPath,journal
             if mode=='approve' or mode=='decline' then
                 local Files=import 'LrFileUtils'
