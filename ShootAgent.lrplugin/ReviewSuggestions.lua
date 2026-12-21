@@ -233,12 +233,12 @@ function M.species(catalog,entries,mode,read,same,gate,label)
     return M.apply(catalog,first.photo,first.original,first.records,issue,target,keep and '' or issue.incorrect,
         read,same,gate,label,entries,mode)
 end
-function M.foodPlant(catalog,entries,read,same,gate,label)
+function M.plantIdentification(catalog,entries,read,same,gate,label)
     local first=entries[1]
     local issue=first.chosen
     local copy=dofile(Paths.child(_PLUGIN.path,'ReviewCopy.lua'))
     for _,entry in ipairs(entries) do
-        assert(copy.foodPlant(entry.chosen) and entry.chosen.reason==issue.reason,'Different food-plant questions. Reopen Review decisions.')
+        assert(copy.plantIdentification(entry.chosen) and entry.chosen.reason==issue.reason,'Different plant questions. Reopen Review decisions.')
     end
 
     local plants='~WHAT|~Living Things|~Plants'
@@ -256,7 +256,7 @@ function M.foodPlant(catalog,entries,read,same,gate,label)
     local V=import 'LrView'
     local f,bind=V.osFactory(),V.bind
     local target
-    import('LrFunctionContext').callWithContext('Choose food plant',function(ctx)
+    import('LrFunctionContext').callWithContext('Choose plant',function(ctx)
         local v=import('LrBinding').makePropertyTable(ctx)
         v.query='';v.create=false;v.child=''
         local function filter()
@@ -266,7 +266,7 @@ function M.foodPlant(catalog,entries,read,same,gate,label)
             v.results=results
         end
         v:addObserver('query',filter);filter()
-        local title=#entries==1 and 'Choose a food plant for this photo' or ('Choose one food plant for '..#entries..' photos')
+        local title=#entries==1 and 'Choose a plant for this photo' or ('Choose one plant for '..#entries..' photos')
         local content=f:column{bind_to_object=v,spacing=f:control_spacing(),
             f:static_text{title=title,font='<system/bold>'},
             f:static_text{title='Search by plant name. To add a new keyword, select its parent first.',width=480,height_in_lines=2},
@@ -274,7 +274,7 @@ function M.foodPlant(catalog,entries,read,same,gate,label)
             f:popup_menu{items=bind('results'),value=bind('choice'),width=480},
             f:checkbox{title='Add a new plant under the selected keyword',value=bind('create')},
             f:edit_field{value=bind('child'),enabled=bind('create'),immediate=true,width=480}}
-        while Dialogs.presentModalDialog{title='Choose food plant',contents=content,actionVerb='Review change'}=='ok' do
+        while Dialogs.presentModalDialog{title='Choose plant',contents=content,actionVerb='Review change'}=='ok' do
             for _,item in ipairs(v.results) do
                 if item.value~='' and item.value==v.choice then
                     local path=item.value
@@ -381,8 +381,8 @@ function M.apply(catalog,p,original,records,chosen,proposal,incorrect,read,same,
     elseif keywordMode=='choosePlant' then
         local action=#missing>0 and 'Create and assign' or 'Assign existing keyword'
         local scope=#photos==1 and 'this photo' or (#photos..' photos')
-        local message=action..' — '..proposal:gsub('|',' › ')..'\n\nApply to '..scope..' and close the food-plant question.'
-        if Dialogs.confirm('Assign food plant?',message,'Assign','Cancel')~='ok' then return end
+        local message=action..' — '..proposal:gsub('|',' › ')..'\n\nApply to '..scope..' and close the plant identification question.'
+        if Dialogs.confirm('Assign plant keyword?',message,'Assign','Cancel')~='ok' then return end
     elseif keywordMode then
         if not keeping then
             local oldName,newName=incorrect:match('[^|]+$'),proposal:match('[^|]+$')

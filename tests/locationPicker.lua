@@ -346,8 +346,8 @@ local plants=keyword('~Plants',birds:getParent():getParent())
 local trees=keyword('tree',plants)
 local rowan=keyword('Rowan',trees)
 local rowanPath='~WHAT|~Living Things|~Plants|tree|Rowan'
-local food={key='identification.waxwing-food-plant',category='Subject identification',status='Open',
-    reason='Check the berries.',proposed='',incorrect=''}
+local food={key='identification.plant.perch-tree',category='Subject identification',status='Open',
+    reason='Identify the tree the bird is perched in.',proposed='',incorrect=''}
 local function resetPlant(photo)
     photo.keywords={raven,aviemore}
     ledger.write(photo,{food,extra})
@@ -361,7 +361,7 @@ for _,photo in ipairs(group) do resetPlant(photo) end
 local plantPicker='cancel'
 local adding=false
 function dialogs.presentModalDialog(d)
-    assert(d.title=='Choose food plant')
+    assert(d.title=='Choose plant')
     local v=d.contents.bind_to_object
     v.query=adding and 'tree' or 'Rowan';v.observers.query()
     assert(v.choice==(adding and rowanPath:match('^(.*)|') or rowanPath))
@@ -371,12 +371,12 @@ end
 assert(not plantDecision(group) and #group[1].keywords==2)
 plantPicker='ok'
 function dialogs.confirm(title,msg)
-    assert(title=='Assign food plant?' and msg:find('Rowan',1,true) and msg:find('5 photos',1,true))
+    assert(title=='Assign plant keyword?' and msg:find('Rowan',1,true) and msg:find('5 photos',1,true))
     return 'cancel'
 end
 assert(not plantDecision(group) and #group[1].keywords==2)
 function dialogs.confirm(title,msg)
-    assert(title=='Assign food plant?' and msg:find('Assign existing keyword',1,true))
+    assert(title=='Assign plant keyword?' and msg:find('Assign existing keyword',1,true))
     return 'ok'
 end
 assert(plantDecision(group))
@@ -395,7 +395,7 @@ function cat:createKeyword(name,_,_,parent)
     return crab
 end
 function dialogs.confirm(title,msg)
-    assert(title=='Assign food plant?' and msg:find('Create and assign',1,true) and msg:find('2 photos',1,true))
+    assert(title=='Assign plant keyword?' and msg:find('Create and assign',1,true) and msg:find('2 photos',1,true))
     return 'ok'
 end
 assert(plantDecision({group[2],group[4]}) and crab)

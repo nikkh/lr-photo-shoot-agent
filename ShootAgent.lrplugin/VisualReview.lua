@@ -29,7 +29,7 @@ local function run(ctx)
         for i,entry in ipairs(groups) do
             local n=#entry.items
             local name=entry.items[1].photo:getFormattedMetadata('fileName') or ''
-            local subject=copy.foodPlant(entry.issue) and 'Food plant' or entry.issue.category
+            local subject=copy.plantIdentification(entry.issue) and 'Plant identification' or entry.issue.category
             items[i]={title='Group '..i..'  ·  '..n..(n==1 and ' photo' or ' photos')..'  ·  '..subject..'  ·  '..name,value=i}
         end
         local g=groups[group]
@@ -58,7 +58,7 @@ local function run(ctx)
             props.markedTitle='Marked ('..n..')'
         end
         local r=g.issue
-        local foodPlant=copy.foodPlant(r)
+        local plantIdentification=copy.plantIdentification(r)
         local identificationReason=copy.identificationReason(r)
         local replacement=#g.items==1 and g.count==1 and copy.replacement(p,r)
         local species=copy.species(p,r)
@@ -97,10 +97,10 @@ local function run(ctx)
                 data.change='Keep closes this suggestion immediately. You can check any replacement before applying it.'
             elseif replacement then
                 data.change='Use opens a preview before applying. Keep closes this warning without changing the photo.'
-            elseif foodPlant then
-                data.change='Choose or create a keyword for the berries. Leave the plant unidentified to close this question without changing keywords.'
-                if g.count>1 then
-                    data.change='Choose a plant for the berries. Other review questions on this photo will stay open.'
+            elseif plantIdentification then
+                data.change=identificationReason or 'Choose a plant keyword or leave the plant unidentified.'
+                if g.count>1 and not identificationReason then
+                    data.change='Choose a plant keyword. Other review questions on this photo will stay open.'
                 end
             elseif identificationReason and g.count==1 then
                 data.change=identificationReason
@@ -150,8 +150,8 @@ local function run(ctx)
             actions[#actions+1]=button('Keep '..replacement.old,'keepLocation','one',panelWidth)
         elseif quick then
             row('Confirm location','resolve')
-        elseif foodPlant then
-            row('Choose food plant…','choosePlant')
+        elseif plantIdentification then
+            row('Choose plant…','choosePlant')
             if g.count==1 then row('Leave plant unidentified','leavePlant') end
         elseif simple then
             row('Approve keyword','approve')
@@ -270,7 +270,7 @@ local function run(ctx)
                 left,
                 f:column{spacing=6,
                     f:static_text{title=bind('reason'),font='<system/bold>',width=372,height_in_lines=2},
-                    line('change',(foodPlant or identificationReason) and 4
+                    line('change',(plantIdentification or identificationReason) and 4
                         or ((g.count>1 or (copy.isLocation(r) and not quick)) and 3 or 2)),
                     f:spacer{height=4},f:column(actions),
                     f:spacer{height=10},
