@@ -530,17 +530,18 @@ assert(copy.identificationReason(warning)==nil)
 local botanical={photo(301),photo(302),photo(303)}
 for _,p in ipairs(botanical) do ledger.write(p,{plant}) end
 function cat:getTargetPhotos() return botanical end
-local resolved=false
+local priorWrites=writes
+local savedConfirm=sdk.LrDialogs.confirm
+sdk.LrDialogs.confirm=function() error('Food-plant dismissal should not need another confirmation') end
 function dofile(path)
-    if path:match('/Review.lua$') then return {sharedEligible=function()return false end,
-        runNow=function(mode,list,snapshots,check,key)
-            assert(mode=='resolve' and #list==3 and key==plant.key)
-            assert(list[1]==botanical[1] and list[3]==botanical[3])
-            resolved=true
-            return true
-        end} end
+    if path:match('/QualityIndex.lua$') then return {refresh=function() end} end
     return real(path)
 end
+local function dismiss(p)
+    return mod('Review').runNow('leavePlant',{p},{model.read(p)},nil,plant.key)
+end
+ledger.write(lone,{plant,issue('other')})
+assert(not pcall(dismiss,lone) and writes==priorWrites)
 sdk.LrDialogs.presentModalDialog=function(d)
     active=d.contents;stopped=nil
     local v=d.contents.bind_to_object
@@ -554,5 +555,10 @@ sdk.LrDialogs.presentModalDialog=function(d)
 end
 mod('VisualReview')
 dofile=real
-assert(resolved)
+sdk.LrDialogs.confirm=savedConfirm
+assert(writes==priorWrites+1)
+for _,p in ipairs(botanical) do
+    assert(ledger.unpack(ledger.read(p))[1].status=='Resolved')
+    assert(#p.raw.keywords==0)
+end
 print('Food-plant question and group dismissal passed')

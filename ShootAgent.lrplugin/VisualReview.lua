@@ -154,8 +154,8 @@ local function run(ctx)
             row('Approve keyword','approve')
             row('Decline keyword','decline')
         elseif g.count==1 and not r.key:match('^legacy%-') then
-            row(foodPlant and 'Leave plant unidentified'
-                or (copy.isLocation(r) and 'Keep current location' or 'Mark as resolved'),'resolve')
+            if foodPlant then row('Leave plant unidentified','leavePlant')
+            else row(copy.isLocation(r) and 'Keep current location' or 'Mark as resolved','resolve') end
         end
         if copy.isLocation(r) then
             row('Specify different location…','location')
