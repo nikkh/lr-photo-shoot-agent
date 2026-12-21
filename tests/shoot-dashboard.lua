@@ -47,6 +47,9 @@ same(s.missingGPS,missing)
 same(s.ready,aiHigher,manualHigher,unrated)
 same(s.review,aiHigher)
 same(s.aiHigher,aiHigher)
+same(s.aiFive,unrated)
+same(s.manualFive,manualHigher)
+same(s.largeGap,aiHigher,manualHigher)
 same(s.manualHigher,manualHigher)
 same(s.candidates,aiHigher,manualHigher,unrated)
 same(s.rejected,rejected,red)
@@ -177,8 +180,8 @@ local function open(selection,title,button,afterOpen)
             return item.kind=='column' and item.children[1].title=='Ready photos with both ratings: 2'
         end)
         if selection==full then
-            assert(counts and #counts.children==7,'Five rating rows must appear after the table header')
-            local expected={{'5','1','0'},{'4','0','1'},{'3','0','1'},{'2','1','0'},{'1','0','0'}}
+            assert(counts and #counts.children==6,'Only occupied rating rows should appear')
+            local expected={{'5','1','0'},{'4','0','1'},{'3','0','1'},{'2','1','0'}}
             for i,values in ipairs(expected) do
                 for j,value in ipairs(values) do assert(counts.children[i+2].children[j].title==value) end
             end
@@ -186,7 +189,7 @@ local function open(selection,title,button,afterOpen)
         if afterOpen then afterOpen() end
         if button then
             local control
-            if button=='Follow-up decisions' or button=='AI rated higher' or button=='Videos (classification skips these)' or button=='Other labels or flags' then
+            if button=='AI rated higher' or button=='Videos (classification skips these)' or button=='Other labels or flags' then
                 local row=locate(modal,function(item) return item.kind=='row' and item.children[1].title==button end)
                 control=row.children[2]
             else
@@ -217,7 +220,7 @@ same(current,otherShoot)
 open(full,'10 photos selected · 1 video','Import results',function() current={otherShoot} end)
 assert(command=='import')
 same(commandPhotos,cull,develop,yellow,missing,aiHigher,manualHigher,unrated,rejected,red,custom,video)
-open(full,'10 photos selected · 1 video','Follow-up decisions',function() current={otherShoot} end)
+open(full,'10 photos selected · 1 video','Review decisions (1)',function() current={otherShoot} end)
 assert(command=='review')
 same(commandPhotos,aiHigher)
 open(full,'10 photos selected · 1 video','Videos (classification skips these)')
@@ -239,8 +242,8 @@ open({yellow,missing},'2 photos selected','Show 1 without GPS')
 assert(grid and map and notice=='Lightroom changed the selection in Map')
 dropMapSelection=false
 open({aiHigher,manualHigher},'2 photos selected','AI rated higher')
-assert(grid and not map and not command)
-same(current,aiHigher)
+assert(not grid and not map and command=='inspect')
+same(commandPhotos,aiHigher)
 rejectGrid=true
 open({yellow,missing},'2 photos selected','Show 1 without GPS')
 assert(grid and not map and notice=='Lightroom could not select the whole group' and not command)
@@ -248,5 +251,22 @@ rejectGrid=false
 open({yellow},'1 photo selected','Export 1 for classification')
 assert(command=='export')
 same(commandPhotos,yellow)
+local macro={}
+for i=1,18 do
+    local rating=i<=5 and 5 or i<=14 and 4 or 3
+    local ai=i==14 or i>=17
+    macro[i]=photo(400+i,1,'green',rating,ai and '4' or '5')
+end
+open(macro,'18 photos ready to use','Inspect 15',function()
+    assert(locate(modal,function(n) return n.title=='AI five stars' end))
+    assert(locate(modal,function(n) return n.title=='Lightroom five stars' end))
+    assert(locate(modal,function(n) return n.title=='AI rated higher' end).kind=='static_text')
+    local comparisons=locate(modal,function(n) return n.kind=='row' and n.children[1].title=='AI rated higher' end)
+    assert(comparisons.children[2].title=='Inspect 12')
+    assert(not locate(modal,function(n) return n.title=='4 or 5 stars from either' or n.title=='Shoot progress'
+        or n.title=='Export 0 for classification' end))
+end)
+assert(command=='inspect' and #commandPhotos==15)
+same(current,unpack(macro))
 loadfile,dofile=realLoad,realDo
 print('Shoot dashboard workflow, scope, GPS, ratings and action routing passed')
