@@ -64,7 +64,18 @@ function M.context(p,r)
     else question='No location recorded. Where was this taken?' end
     return question,current..'\n'..evidence
 end
+function M.foodPlant(r)
+    return r.key=='identification.waxwing-food-plant' and r.proposed=='' and r.incorrect==''
+end
+function M.identificationReason(r)
+    if r.key:match('^legacy%-') or r.proposed~='' or r.incorrect~='' then return end
+    if r.category~='Subject identification' and r.category~='Species identification'
+        and r.category~='Species' and r.category~='Identification' then return end
+    local reason=(r.reason or ''):gsub('%s+',' '):match('^%s*(.-)%s*$')
+    if reason~='' and #reason<=220 then return reason end
+end
 function M.question(p,r)
+    if M.foodPlant(r) then return 'Which plant produced these berries?' end
     if r.key:match('^gps%-repeated') or (r.reason or ''):lower():find('identical gps coordinates',1,true) then
         local place=location(p)
         if place then return 'Was this photo taken at '..place..'?' end

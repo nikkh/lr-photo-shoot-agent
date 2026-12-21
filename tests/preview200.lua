@@ -518,3 +518,41 @@ end
 mod('VisualReview');assert(selected==3)
 dofile=real
 print('Named species actions passed')
+
+local plant={key='identification.waxwing-food-plant',category='Subject identification',
+    reason='The fruit is visible where the Waxwing feeds. Diagnostic foliage is absent.',
+    incorrect='',proposed='',status='Open'}
+local unnamed={key='species-unknown',category='Species',reason='Compare the spotted breast and outer tail.',
+    incorrect='',proposed='',status='Open'}
+assert(copy.identificationReason(unnamed)==unnamed.reason)
+assert(copy.question(lone,plant)=='Which plant produced these berries?')
+assert(copy.identificationReason(warning)==nil)
+local botanical={photo(301),photo(302),photo(303)}
+for _,p in ipairs(botanical) do ledger.write(p,{plant}) end
+function cat:getTargetPhotos() return botanical end
+local resolved=false
+function dofile(path)
+    if path:match('/Review.lua$') then return {sharedEligible=function()return false end,
+        runNow=function(mode,list,snapshots,check,key)
+            assert(mode=='resolve' and #list==3 and key==plant.key)
+            assert(list[1]==botanical[1] and list[3]==botanical[3])
+            resolved=true
+            return true
+        end} end
+    return real(path)
+end
+sdk.LrDialogs.presentModalDialog=function(d)
+    active=d.contents;stopped=nil
+    local v=d.contents.bind_to_object
+    assert(v.reason=='Which plant produced these berries?')
+    assert(v.change:find('without changing keywords',1,true))
+    assert(d.contents[1].items[1].title:find('Food plant',1,true))
+    local choices=scopes(d,'Leave plant unidentified')
+    assert(choices[3].title=='All 3 photos')
+    choices[3].action()
+    return assert(stopped)
+end
+mod('VisualReview')
+dofile=real
+assert(resolved)
+print('Food-plant question and group dismissal passed')
