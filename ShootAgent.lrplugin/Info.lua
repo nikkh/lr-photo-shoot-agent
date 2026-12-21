@@ -2,7 +2,7 @@ return {
     LrSdkVersion = 6.0,
     LrSdkMinimumVersion = 6.0,
     LrToolkitIdentifier = "com.nikkh.lr-photo-shoot-agent",
-    LrPluginName = "Photo Shoot Agent 2.1 Preview 3",
+    LrPluginName = "Photo Shoot Agent 2.1 Preview 4",
     LrMetadataProvider = "ReviewMetadata.lua",
     LrMetadataTagsetFactory = "ReviewTagset.lua",
     LrLibraryMenuItems = {
@@ -12,5 +12,5 @@ return {
         { title = "Portfolio dashboard...", file = "PortfolioDashboard.lua" },
         { title = "Administration...", file = "Administration.lua" },
     },
-    VERSION = { major = 2, minor = 1, revision = 0, build = 3 },
+    VERSION = { major = 2, minor = 1, revision = 0, build = 4 },
 }

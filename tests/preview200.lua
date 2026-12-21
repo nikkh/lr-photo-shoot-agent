@@ -525,7 +525,11 @@ local plant={key='identification.waxwing-food-plant',category='Subject identific
 local unnamed={key='species-unknown',category='Species',reason='Compare the spotted breast and outer tail.',
     incorrect='',proposed='',status='Open'}
 assert(copy.identificationReason(unnamed)==unnamed.reason)
-assert(copy.question(lone,plant)=='Which plant produced these berries?')
+assert(copy.question(lone,plant)=='Which plant is shown?')
+local treeIdentification={key='identification.plant.perch-tree',category='Subject identification',
+    reason='Identify the tree the Buzzard is perched in; the leaves are partly obscured.',incorrect='',proposed='',status='Open'}
+assert(copy.plantIdentification(treeIdentification) and copy.identificationReason(treeIdentification)==treeIdentification.reason)
+assert(not copy.plantIdentification(unnamed))
 assert(copy.identificationReason(warning)==nil)
 local botanical={photo(301),photo(302),photo(303)}
 for _,p in ipairs(botanical) do ledger.write(p,{plant}) end
@@ -545,9 +549,9 @@ assert(not pcall(dismiss,lone) and writes==priorWrites)
 sdk.LrDialogs.presentModalDialog=function(d)
     active=d.contents;stopped=nil
     local v=d.contents.bind_to_object
-    assert(v.reason=='Which plant produced these berries?')
-    assert(v.change:find('without changing keywords',1,true))
-    assert(d.contents[1].items[1].title:find('Food plant',1,true))
+    assert(v.reason=='Which plant is shown?')
+    assert(v.change==plant.reason)
+    assert(d.contents[1].items[1].title:find('Plant identification',1,true))
     local choices=scopes(d,'Leave plant unidentified')
     assert(choices[3].title=='All 3 photos')
     choices[3].action()

@@ -381,13 +381,13 @@ function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
                     entries[i]={photo=p,original=snapshots[i],records=records,chosen=chosen}
                 end
                 if mode=='choosePlant' then
-                    return suggestions.foodPlant(catalog,entries,read,same,writeGate,label)
+                    return suggestions.plantIdentification(catalog,entries,read,same,writeGate,label)
                 end
                 return suggestions.species(catalog,entries,mode,read,same,writeGate,label)
             end
             local leavePlant=mode=='leavePlant'
             if leavePlant then
-                assert(explicit and issueKey,'Select photos for the food-plant review')
+                assert(explicit and issueKey,'Select photos for the plant identification review')
                 mode='resolve'
             end
             local keep=mode=='keepLocation'
@@ -483,7 +483,7 @@ function M.runNow(mode,explicit,snapshots,locationQuestion,issueKey)
                     for _,issue in ipairs(record.issues) do
                         if issue.status=='Open' then
                             open=open+1
-                            assert(issue.key==issueKey and copy.foodPlant(issue),'Food-plant question changed. Reopen Review decisions.')
+                            assert(issue.key==issueKey and copy.plantIdentification(issue),'Plant identification question changed. Reopen Review decisions.')
                         end
                     end
                     assert(open==1,'Review the issues individually.')
