@@ -23,6 +23,10 @@ function M.destination(catalog,legacy)
     return nil,legacy
 end
 M.detailGroups={
+    {group='Health',name='Diagnostics',views={'Approximate GPS','Missing GPS - Resolvable',
+        'Missing GPS - Unresolved','Awaiting AI Enrichment','Without Keywords','Missing Subject',
+        'Unresolved Photographic Intent','Wildlife Identification Opportunities','Botanical Identification Opportunities',
+        'Organisational Parent Assignments','Potentially Redundant Parent Assignments'}},
     {group='Review',name='Issue types',views={'Identification Required','Metadata Conflicts','Proposed Keywords'}},
     {group='AI Ratings',name='Individual star ratings',views={'1 star','2 stars','3 stars','4 stars','5 stars'}},
 }

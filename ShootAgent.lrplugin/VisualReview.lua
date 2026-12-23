@@ -10,6 +10,7 @@ local function run(ctx)
     local copy=mod('ReviewCopy')
     local groups=model.group(selected,issues,copy.question)
     if #groups==0 then
+        if mod('CatalogueHealth').reviewConflicts(cat,selected) then return end
         if capturedSelection then
             D.message('No open decisions','There are no open decisions in the selected group.','info')
             return

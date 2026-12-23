@@ -353,7 +353,17 @@ local function validate(dir,catalog,resultDir,createdDefinitions,report,allowedP
         end
         local p=assert(photos[id],'Photo missing: '..id)
         assert(p:getRawMetadata('uuid')==o.PhotoUUID,'Live UUID mismatch: '..id)
-        assert(str(p:getFormattedMetadata('title'))==o.Title and str(p:getFormattedMetadata('caption'))==o.Caption and str(p:getRawMetadata('rating'))==o.Rating,'Title/caption/rating changed: '..id)
+        local changed={}
+        if str(p:getFormattedMetadata('title'))~=o.Title then changed[#changed+1]='title' end
+        if str(p:getFormattedMetadata('caption'))~=o.Caption then changed[#changed+1]='caption' end
+        local rating,exportedRating=str(p:getRawMetadata('rating')),o.Rating
+        if rating=='' then rating='0' end
+        if exportedRating=='' then exportedRating='0' end
+        if rating~=exportedRating then changed[#changed+1]='Lightroom star rating' end
+        if #changed>0 then
+            error('Changed since export for '..(o.Filename~='' and o.Filename or id)..': '..table.concat(changed,', ')..
+                '. Export a fresh batch to keep the current Lightroom metadata.',0)
+        end
         local gps=p:getRawMetadata('gps')
         local lat,lon
         if type(gps)=='table' then lat,lon=gps.latitude,gps.longitude end

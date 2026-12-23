@@ -1,4 +1,19 @@
-# Photo Shoot Agent 2.1 Preview 5
+# Photo Shoot Agent 2.1 Preview 6
+
+## Finish catalogue work from a selection
+
+- **Administration → Recheck Selected Photos** recalculates saved quality indicators for the selected stills after manual edits. It reports cleared flags and remaining missing location, genre or geographic conflicts. If the selection has open decisions, it offers to open them. It leaves image metadata untouched.
+- In **06 - Catalogue Health → Missing Location**, select picked green photos from the same known place. Use **Administration → Set Location for Selected Photos…**. Search for the place or add it beneath an existing keyword, then check the full path and photo count before applying. The command assigns the location keyword and fills compatible blank location fields. It leaves GPS coordinates and existing location fields as recorded.
+- In **Geographic Conflicts**, select photos and open **Review decisions**. Existing decisions are presented first. For a selection without an open decision, the conflict review shows the incompatible location paths for a matching group. Choose the correct place to keep or assign. The confirmation lists the other location keywords that will be removed. GPS and independent review decisions stay as recorded.
+- In **Missing Genre**, assign a catalogue genre keyword in Lightroom. The smart collection updates from the keywords.
+
+## Simplify the Collections panel
+
+Use **Administration → Manage Collections → Preview a simpler Collections panel**. Review the proposed moves and choose **Move listed collections**. Standard historical GPS, keyword and identification views can move to **06 - Catalogue Health → Diagnostics**. Missing Location, Missing Genre and Geographic Conflicts stay visible. Custom rules stay where they are. The moves retain collection IDs, rules and membership. Collection validation and upgrades recognise the nested views.
+
+## Import batches with unrated photos
+
+Older exports may store an unrated photograph as blank while Lightroom reads it as zero stars. Both representations now pass import preflight. Actual star, title and caption changes still stop import and the message names the photo and changed fields. Retry an unapplied results ZIP from its original batch folder if that was the only discrepancy.
 
 ## Shoot dashboard for review after classification
 
@@ -25,7 +40,9 @@ This is the five-star share of the currently eligible catalogue. Years can have 
 ## Install the preview on macOS
 
 1. Back up the Lightroom Classic catalogue and retain the 2.0.0 plug-in folder.
-2. Extract the installation ZIP. In **File → Plug-in Manager**, disable the previous Photo Shoot Agent instance and add the extracted `ShootAgent.lrplugin` folder. Check that **Photo Shoot Agent 2.1 Preview 5** appears.
-3. Open **Shoot dashboard** on a completed shoot and inspect a five-star count. Then test a shoot with yellow photos to check the classification actions.
+2. Extract the installation ZIP. In **File → Plug-in Manager**, disable the previous Photo Shoot Agent instance and add the extracted `ShootAgent.lrplugin` folder. Check that **Photo Shoot Agent 2.1 Preview 6** appears.
+3. Retry an unapplied unrated-photo batch. Check the Lightroom star ratings after import.
+4. In **Missing Location**, assign the same known place to a small selection and check that the photos leave the collection. Correct GPS manually on another photo and run **Recheck Selected Photos**.
+5. Preview the collection moves, apply them if the layout suits you, and check that **Diagnostics** and any personal collections appear as expected.
 
 To return to 2.0.0, disable the preview and re-enable 2.0.0.

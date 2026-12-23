@@ -172,6 +172,12 @@ sdk.LrDialogs.presentModalDialog=function(d)
     if editedBetween then proposed:setSearchDescription(customRule) end
     return moveChoice
 end
+local health=collectionSet(layout.groups.Health,root)
+local healthRules=mod('ValidationRules')
+local function healthRule(name) return healthRules['Photo Shoot Agent / 06 - Catalogue Health / '..name] end
+local approximate=catalogue:createSmartCollection('Approximate GPS',healthRule('Approximate GPS'),health)
+local missing=catalogue:createSmartCollection('Missing Location',healthRule('Missing Location'),health)
+local custom=catalogue:createSmartCollection('Without Keywords',customRule,health)
 local starting=writes
 moveChoice='cancel'
 mod('CompactSmartCollections')
@@ -196,6 +202,12 @@ assert(layout.referencePath('Photo Shoot Agent / 03 - AI Ratings / Individual st
     =='Photo Shoot Agent / 03 - AI Ratings / 5 stars')
 assert(layout.referencePath('Photo Shoot Agent / 03 - AI Ratings / Individual star ratings / ','My own view')
     =='Photo Shoot Agent / 03 - AI Ratings / Individual star ratings / My own view')
+local diagnostics=assert(layout.find(health,'Diagnostics',true))
+assert(layout.find(diagnostics,'Approximate GPS',false)==approximate)
+assert(layout.find(health,'Missing Location',false)==missing and layout.find(health,'Without Keywords',false)==custom)
+assert(layout.managedView(health,'Health','Approximate GPS')==approximate)
+assert(layout.referencePath('Photo Shoot Agent / 06 - Catalogue Health / Diagnostics / ','Approximate GPS')
+    =='Photo Shoot Agent / 06 - Catalogue Health / Approximate GPS')
 local after=writes
 mod('CompactSmartCollections')
 assert(writes==after and not viewText:find('move here',1,true))
