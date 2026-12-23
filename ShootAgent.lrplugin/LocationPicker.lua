@@ -31,7 +31,7 @@ function M.matches(places,query)
     end
     return exact,selected
 end
-function M.choose(p,issue,index,allowed,assigned,count)
+function M.choose(p,issue,index,allowed,assigned,count,title)
     count=count or 1
     local places,current,known={},{},{}
     local old=''
@@ -92,7 +92,7 @@ function M.choose(p,issue,index,allowed,assigned,count)
         end
         rows[#rows+1]=text('Review the change before applying it. GPS stays unchanged.')
         local contents=f:column(rows)
-        while D.presentModalDialog{title='Specify different location',contents=contents,actionVerb='Review change',cancelVerb='Cancel'}=='ok' do
+        while D.presentModalDialog{title=title or 'Specify different location',contents=contents,actionVerb='Review change',cancelVerb='Cancel'}=='ok' do
             local parent=props.choice
             local valid=false
             for _,item in ipairs(M.matches(places,props.query)) do

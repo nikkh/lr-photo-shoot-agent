@@ -157,6 +157,11 @@ local function locationIndex(idx)
     end
     return paths
 end
+function M.chooseCatalogueLocation(catalog,photos)
+    local picker=dofile(Paths.child(_PLUGIN.path,'LocationPicker.lua'))
+    return picker.choose(photos[1],{key='catalogue-location'},index(catalog),allowed,
+        function() return false end,#photos,'Choose a catalogue location')
+end
 function M.chooseLocation(catalog,p,issue,batch)
     local picker=dofile(Paths.child(_PLUGIN.path,'LocationPicker.lua'))
     local idx=index(catalog)

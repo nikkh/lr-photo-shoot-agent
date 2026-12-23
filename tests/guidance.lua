@@ -36,9 +36,9 @@ put('assignments.csv','PhotoID,KeywordPath')
 put('result-keywords.csv','PhotoID,KeywordPath')
 put('classification-state.csv','PhotoID,classifiedBatch,batchHistory,reviewStatus,reviewCategories,reviewReasons,proposedKeywords\n1,old,,,,,')
 put('results.csv','SchemaVersion,BatchID,PhotoID,PhotoUUID,Title,Caption,Rating,ReviewCategories,ReviewReasons,ProposedKeywords\n2,new,1,u,New title,,,,,')
-local function batch(guided,tip,coords)
+local function batch(guided,tip,coords,exportedRating)
     put('manifest.csv','Key,Value\nSchemaVersion,1\nBatchID,new\nAssessmentRubric,pilot-2'..(guided and '\nEditingGuidanceSchema,1' or ''))
-    put('metadata.csv','PhotoID,PhotoUUID,Filename,VirtualCopy,CaptureDate,Camera,Lens,FocalLength,Aperture,ShutterSpeed,ISO,FileType,Rating,Title,Caption,Latitude,Longitude,PreviewPath,Status'..(guided and ',GuidanceStage' or '')..'\n1,u,stage.cr3'..string.rep(',',10)..'4,,,'..(coords or ',')..',1.jpg,EXPORTED'..(guided and ','..model.stage(p) or ''))
+    put('metadata.csv','PhotoID,PhotoUUID,Filename,VirtualCopy,CaptureDate,Camera,Lens,FocalLength,Aperture,ShutterSpeed,ISO,FileType,Rating,Title,Caption,Latitude,Longitude,PreviewPath,Status'..(guided and ',GuidanceStage' or '')..'\n1,u,stage.cr3'..string.rep(',',10)..(exportedRating or '4')..',,,'..(coords or ',')..',1.jpg,EXPORTED'..(guided and ','..model.stage(p) or ''))
     local names=guided and a.guidedFields or a.fields
     local vals={'1'}
     for _,k in ipairs(names) do vals[#vals+1]=fields[k] or '' end
@@ -46,6 +46,15 @@ local function batch(guided,tip,coords)
     put('result-assessments.csv',(guided and a.guidedHeader or a.header)..'\n1,u,new,pilot-2,8,7,6,8,7,Clear subject'..(guided and ','..tip or ''))
 end
 local function run()return validate(dir,cat)[1] end
+batch(true,'Keep the framing.',nil,'')
+p.rating=0; assert(run().photo==p)
+p.rating=3
+local ratingValid,ratingError=pcall(run)
+assert(not ratingValid and ratingError:find('stage.cr3: Lightroom star rating',1,true))
+batch(true,'Keep the framing.',nil,'0')
+p.rating=nil; assert(run().photo==p)
+p.rating=4
+
 batch(true,'Crop the empty space.','53.416064466585,-1.0606695317217')
 p.gps={latitude=53.416064,longitude=-1.060670}
 assert(run().photo==p and p.gps.latitude==53.416064 and p.gps.longitude==-1.060670)

@@ -5,8 +5,8 @@ local Paths=import 'LrPathUtils'
 Tasks.startAsyncTask(function()
     local ok,err=Tasks.pcall(function()
         local catalog=App.activeCatalog()
-        local photos=catalog:getTargetPhotos()
-        if #photos>0 then dofile(Paths.child(_PLUGIN.path,'QualityIndex.lua')).refresh(catalog,photos) end
+        local photos=catalog:getTargetPhoto() and catalog:getTargetPhotos() or {}
+        dofile(Paths.child(_PLUGIN.path,'CatalogueHealth.lua')).recheck(catalog,photos)
     end)
-    if not ok then Dialogs.message('Subject quality refresh failed',tostring(err),'critical') end
+    if not ok then Dialogs.message('Recheck stopped',tostring(err),'critical') end
 end)

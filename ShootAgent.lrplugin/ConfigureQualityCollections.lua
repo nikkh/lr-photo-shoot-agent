@@ -37,9 +37,9 @@ local function inspect(catalog)
             return false
         end
         for _,d in ipairs(group.desired) do
-            local c=parent and layout.find(parent,d[1],false)
-            local s=parent and layout.find(parent,d[1],true)
-            if s then conflicts[#conflicts+1]=group.name..' / '..d[1]
+            local c,_,conflict
+            if parent then c,_,conflict=layout.managedView(parent,group.name,d[1]) end
+            if conflict then conflicts[#conflicts+1]=group.name..' / '..d[1]
             elseif not c then actions[#actions+1]={group=group.name,name=d[1],op='create',new=d[2]}
             elseif c:isSmartCollection() and same(c:getSearchDescription(),d[2]) then
             elseif known(c,d[1]) and type(c.setSearchDescription)=='function' then
@@ -81,7 +81,15 @@ function M.configure(catalog)
             if a.op=='create' then
                 local parent=layout.group(catalog,a.group)
                 if not parent then local container,name=layout.destination(catalog,a.group); parent=assert(catalog:createCollectionSet(name,container,false)) end
-                assert(catalog:createSmartCollection(a.name,a.new,parent,false))
+                local destination=parent
+                for _,detail in ipairs(layout.detailGroups) do
+                    if detail.group==a.group then
+                        for _,name in ipairs(detail.views) do
+                            if name==a.name then destination=layout.find(parent,detail.name,true) or parent end
+                        end
+                    end
+                end
+                assert(catalog:createSmartCollection(a.name,a.new,destination,false))
             elseif a.op=='update' then a.c:setSearchDescription(a.new) end
         end
         for _,a in ipairs(live) do if a.op=='delete' then a.c:delete() end end

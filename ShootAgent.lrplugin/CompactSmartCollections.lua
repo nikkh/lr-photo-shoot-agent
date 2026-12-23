@@ -3,6 +3,8 @@ local Dialogs=import 'LrDialogs'
 local Paths=import 'LrPathUtils'
 local function mod(name) return dofile(Paths.child(_PLUGIN.path,name..'.lua')) end
 local layout,rules=mod('CollectionLayout'),mod('ManagedSmartCollectionRules')
+local healthRules=mod('ValidationRules')
+local healthPath='Photo Shoot Agent / '..layout.groups.Health..' / '
 
 local function inspect(catalog)
     local sections,actions,retained={},{},{}
@@ -11,9 +13,15 @@ local function inspect(catalog)
         if parent then
             local destination=layout.find(parent,detail.name,true)
             local conflict=layout.find(parent,detail.name,false)
-            local definitions=detail.group=='Review' and rules.review or rules.ratings
             local standards={}
-            for _,entry in ipairs(definitions) do standards[entry[1]]=entry end
+            if detail.group=='Health' then
+                for _,name in ipairs(detail.views) do
+                    standards[name]={name,assert(healthRules[healthPath..name])}
+                end
+            else
+                local definitions=detail.group=='Review' and rules.review or rules.ratings
+                for _,entry in ipairs(definitions) do standards[entry[1]]=entry end
+            end
             local moving={}
             for _,name in ipairs(detail.views) do
                 local c=layout.find(parent,name,false)
